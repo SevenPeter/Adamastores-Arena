@@ -6,7 +6,7 @@ import { poll, anyPressed, initMouse } from './input.js';
 import { updateFx } from './fx.js';
 import { updateWorld } from './world.js';
 import { readController } from './fighter.js';
-import { background } from './render.js';
+import { background, drawAmbient } from './render.js';
 import { updateMenus, drawMenus } from './ui.js';
 
 const canvas = document.getElementById('game');
@@ -83,6 +83,7 @@ function render(alpha) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.drawImage(background, 0, 0);
+  drawAmbient(ctx);
   drawMenus(ctx);
   for (const [o, x, y] of moved) { o.x = x; o.y = y; }
 }

@@ -47,20 +47,126 @@ function drawButton(ctx, b, focused) {
   const hover = isHover(b);
   const on = (focused || hover) && !b.disabled;
   const base = b.color || '#fde047';
-  let fill = b.fill || 'rgba(15,18,35,.9)';
-  if (b.primary && !b.disabled) fill = on ? base : 'rgba(253,224,71,.85)';
-  else if (b.selected) fill = b.selFill || 'rgba(253,224,71,.25)';
-  else if (on) fill = 'rgba(60,70,110,.95)';
-  panel(ctx, b.x, b.y, b.w, b.h, b.disabled ? '#334155' : (on || b.selected ? base : (b.border || '#475569')), fill, 10);
-  if (on) {
-    ctx.strokeStyle = base;
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 13); ctx.stroke();
+  const lift = on && !b.card ? -2 : 0; // o botão "sobe" um bocadinho quando está escolhido
+  const x = b.x;
+  const y = b.y + lift;
+  const { w, h } = b;
+  const r = Math.min(12, h / 2);
+
+  ctx.save();
+  ctx.shadowColor = on ? base : 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = on ? 20 : 10;
+  ctx.shadowOffsetY = on ? 0 : 4;
+  let fill;
+  if (b.primary && !b.disabled) {
+    fill = ctx.createLinearGradient(0, y, 0, y + h);
+    fill.addColorStop(0, on ? '#fef08a' : '#fde047');
+    fill.addColorStop(1, on ? '#f59e0b' : '#d97706');
+  } else if (b.selected) fill = b.selFill || 'rgba(253,224,71,.25)';
+  else if (b.fill && !on) fill = b.fill;
+  else {
+    fill = ctx.createLinearGradient(0, y, 0, y + h);
+    fill.addColorStop(0, on ? 'rgba(78,88,140,.98)' : 'rgba(36,42,74,.95)');
+    fill.addColorStop(1, on ? 'rgba(36,42,84,.98)' : 'rgba(12,15,30,.95)');
   }
-  const color = b.disabled ? '#475569' : (b.primary ? '#0b0b12' : (b.textColor || '#f1f5f9'));
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+  ctx.restore();
+
+  // brilho de vidro na metade de cima
+  const shine = ctx.createLinearGradient(0, y, 0, y + h * 0.55);
+  shine.addColorStop(0, b.disabled ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.16)');
+  shine.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = shine;
+  ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, h * 0.55, r - 2); ctx.fill();
+
+  ctx.strokeStyle = b.disabled ? '#334155' : (on || b.selected ? base : (b.border || 'rgba(148,163,184,.45)'));
+  ctx.lineWidth = on ? 2.5 : 1.5;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.stroke();
+  if (on) {
+    ctx.strokeStyle = `${base}66`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 5, y - 5, w + 10, h + 10, r + 4); ctx.stroke();
+  }
+
+  const color = b.disabled ? '#475569' : (b.primary ? '#1c1206' : (b.textColor || '#f1f5f9'));
   const size = b.size || Math.min(26, b.h * 0.42);
-  text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + size * 0.36, size, color);
-  if (b.sub) text(ctx, b.sub, b.x + b.w / 2, b.y + b.h / 2 + size * 0.36 + 18, 12, b.disabled ? '#475569' : '#94a3b8', 'center', '600');
+  const ty = y + h / 2 + size * 0.36 - (b.sub ? 6 : 0);
+  if (!b.primary && !b.disabled) { // sombra do texto
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+    text(ctx, b.label, x + w / 2, ty, size, color);
+    ctx.restore();
+  } else text(ctx, b.label, x + w / 2, ty, size, color);
+  if (b.sub) text(ctx, b.sub, x + w / 2, ty + 18, 12, b.disabled ? '#475569' : (on ? '#e2e8f0' : '#94a3b8'), 'center', '600');
+}
+
+/** Título grande com relevo, contorno, brilho a pulsar e gradiente. */
+function bigTitle(ctx, s, x, y, size, c1, c2, lw) {
+  ctx.save();
+  ctx.font = `${size}px ${IMPACT}`;
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#000';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = lw;
+  const depth = Math.max(2, Math.round(size / 16));
+  for (let k = 1; k <= depth; k++) ctx.strokeText(s, x, y + k); // relevo para baixo
+  ctx.shadowColor = c2;
+  ctx.shadowBlur = 26 + 10 * Math.sin(G.tick * 0.05);
+  ctx.strokeText(s, x, y);
+  ctx.shadowBlur = 0;
+  const g = ctx.createLinearGradient(0, y - size * 0.78, 0, y);
+  g.addColorStop(0, '#fffbe6');
+  g.addColorStop(0.35, c1);
+  g.addColorStop(1, c2);
+  ctx.fillStyle = g;
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+
+/** Escurece as margens do ecrã (fica tudo mais "cinema"). */
+function shade(ctx, center = 0.25, edge = 0.75) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.2, W / 2, H * 0.5, W * 0.75);
+  g.addColorStop(0, `rgba(3,5,14,${center})`);
+  g.addColorStop(1, `rgba(3,5,14,${edge})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+/** Luz de palco por baixo de uma personagem. */
+function spotlight(ctx, x, y, color, rx = 70) {
+  const g = ctx.createRadialGradient(x, y - 90, 10, x, y - 60, 150);
+  g.addColorStop(0, `${color}38`);
+  g.addColorStop(1, `${color}00`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 160, y - 240, 320, 260);
+  ctx.fillStyle = `${color}40`;
+  ctx.beginPath(); ctx.ellipse(x, y + 2, rx, rx * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = `${color}aa`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(x, y + 2, rx, rx * 0.16, 0, 0, Math.PI * 2); ctx.stroke();
+}
+
+/** Escreve à esquerda e encolhe a letra (ou corta com "…") para caber na largura. */
+function fitText(ctx, s, x, y, maxW, size, color, weight = '500', min = 9.5) {
+  let sz = size;
+  ctx.font = `${weight} ${sz}px ${FONT}`;
+  while (ctx.measureText(s).width > maxW && sz > min) { sz -= 0.5; ctx.font = `${weight} ${sz}px ${FONT}`; }
+  let t = s;
+  while (ctx.measureText(t).width > maxW && t.length > 3) t = `${t.slice(0, -2)}…`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = color;
+  ctx.fillText(t, x, y);
+}
+
+/** Barra escura em baixo para as dicas ficarem legíveis. */
+function bottomBar(ctx, top = 610) {
+  const g = ctx.createLinearGradient(0, top, 0, H);
+  g.addColorStop(0, 'rgba(3,5,14,0)');
+  g.addColorStop(0.45, 'rgba(3,5,14,.7)');
+  g.addColorStop(1, 'rgba(3,5,14,.9)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, top, W, H - top);
 }
 
 /** Menu simples: setas mudam o foco, Enter/A ativa, clique ativa. */
@@ -103,10 +209,18 @@ export function placePreview(f, x, y, facing = 1) {
 }
 
 function drawTitle(ctx, buttons) {
-  ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.fillRect(0, 0, W, H);
-  outlined(ctx, 'ADAMASTORES', W / 2, 190, 120, '#fde047', IMPACT, 14);
-  outlined(ctx, 'ARENA', W / 2, 290, 96, '#ff8a00', IMPACT, 14);
+  shade(ctx, 0.2, 0.7);
+  bottomBar(ctx, 560);
+  const bob = Math.sin(G.tick * 0.04) * 4;
+  bigTitle(ctx, 'ADAMASTORES', W / 2, 190 + bob, 120, '#fde047', '#f59e0b', 14);
+  bigTitle(ctx, 'ARENA', W / 2, 290 + bob, 96, '#ffb347', '#ea580c', 14);
+  // risca decorativa por baixo do título
+  const lg = ctx.createLinearGradient(W / 2 - 260, 0, W / 2 + 260, 0);
+  lg.addColorStop(0, 'rgba(253,224,71,0)');
+  lg.addColorStop(0.5, 'rgba(253,224,71,.9)');
+  lg.addColorStop(1, 'rgba(253,224,71,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(W / 2 - 260, 318 + bob, 520, 2);
 
   // Duas personagens a rodar de cada lado (as secretas só depois de desbloqueadas)
   const pool = G.setup.secret ? showcase : showcase.slice(0, CHARACTERS.length);
@@ -114,18 +228,30 @@ function drawTitle(ctx, buttons) {
   const turn = Math.floor(G.tick / 180);
   const left = pool[turn % n];
   const right = pool[(turn + 2) % n];
-  for (const [f, x, facing] of [[left, 210, 1], [right, 1070, -1]]) {
+  const fade = Math.min(1, (G.tick % 180) / 20, (180 - (G.tick % 180)) / 20);
+  for (const [f, x, facing] of [[left, 168, 1], [right, 1112, -1]]) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.15, fade);
+    spotlight(ctx, x, 600, f.def.color, 80);
     placePreview(f, x, 600, facing);
     ctx.save();
     ctx.translate(x, 600); ctx.scale(1.8, 1.8); ctx.translate(-x, -600);
     drawFighter(ctx, f);
     ctx.restore();
-    text(ctx, f.def.name, x, 650, 22, f.def.color);
-    text(ctx, f.def.title, x, 672, 13, '#cbd5e1', 'center', '600');
+    ctx.font = `bold 22px ${FONT}`;
+    const nw = Math.max(ctx.measureText(f.def.name).width, 120) + 30;
+    ctx.fillStyle = 'rgba(5,7,18,.8)';
+    ctx.beginPath(); ctx.roundRect(x - nw / 2, 628, nw, 52, 12); ctx.fill();
+    ctx.strokeStyle = `${f.def.color}99`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, f.def.name, x, 652, 22, f.def.color);
+    text(ctx, f.def.title, x, 671, 13, '#cbd5e1', 'center', '600');
+    ctx.restore();
   }
 
   buttons.forEach((b, i) => drawButton(ctx, b, i === ui.focus));
-  text(ctx, '↑ ↓ ou rato para escolher  ·  Enter (ou J) para entrar  ·  Esc para voltar  ·  M na luta = interagir com a arena', W / 2, 640, 15, '#e2e8f0', 'center', '600');
+  text(ctx, '↑ ↓ ou rato para escolher  ·  Enter (ou J) para entrar  ·  Esc para voltar  ·  M na luta = interagir com a arena', W / 2, 648, 14, '#e2e8f0', 'center', '600');
   const pads = connectedPads().length;
   text(ctx, pads ? `🎮 comando detetado: também funciona (A entra, B volta)` : 'Também dá para jogar com um comando Xbox (carrega num botão para o detetar)',
     W / 2, 700, 13, pads ? '#4ade80' : '#94a3b8', 'center', '600');
@@ -136,25 +262,72 @@ function controlsButtons() {
   return [button(W / 2 - 120, 636, 240, 56, 'Voltar', () => goTo('title'))];
 }
 
+/** Desenha "A / D  ou  ← / →" como teclas. Devolve a largura usada. */
+function keycaps(ctx, s, x, y) {
+  const parts = s.split(/(\s*\bou\b\s*|\s*\/\s*|,\s*|\s+\+\s+|\s*\(|\))/).filter((p) => p && p.trim() !== '');
+  let cx = x;
+  let paren = false;
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (p === '(') { paren = true; continue; }
+    if (p === ')') { paren = false; continue; }
+    const sep = p === 'ou' || p === '/' || p === ',' || p === '+';
+    if (sep || p.startsWith('(')) {
+      const t = p.replace('(', '');
+      if (p.startsWith('(')) paren = true;
+      if (!t) continue;
+      ctx.font = `600 13px ${FONT}`;
+      ctx.fillStyle = '#64748b';
+      ctx.textAlign = 'left';
+      ctx.fillText(t, cx + 2, y);
+      cx += ctx.measureText(t).width + 8;
+      continue;
+    }
+    ctx.font = `bold ${paren ? 13 : 16}px ${FONT}`;
+    const kw = Math.max(paren ? 22 : 28, ctx.measureText(p).width + 16);
+    const kh = paren ? 22 : 28;
+    const ky = y - kh + (paren ? 6 : 8);
+    ctx.fillStyle = paren ? 'rgba(148,163,184,.15)' : '#e2e8f0';
+    ctx.beginPath(); ctx.roundRect(cx, ky, kw, kh, 6); ctx.fill();
+    if (!paren) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath(); ctx.roundRect(cx, ky + kh - 4, kw, 4, [0, 0, 6, 6]); ctx.fill();
+    }
+    ctx.fillStyle = paren ? '#cbd5e1' : '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.fillText(p, cx + kw / 2, ky + kh / 2 + (paren ? 5 : 4));
+    cx += kw + 6;
+  }
+  return cx - x;
+}
+
 function drawControls(ctx, buttons) {
-  ctx.fillStyle = 'rgba(3,5,12,.8)';
-  ctx.fillRect(0, 0, W, H);
-  outlined(ctx, 'CONTROLOS', W / 2, 70, 56, '#fde047', IMPACT, 8);
+  shade(ctx, 0.55, 0.85);
+  bigTitle(ctx, 'CONTROLOS', W / 2, 74, 56, '#fde047', '#f59e0b', 8);
 
   const x0 = 140;
   const cols = [x0 + 30, x0 + 380, x0 + 720];
-  panel(ctx, x0, 104, 1000, 470, '#475569');
-  text(ctx, 'Ação', cols[0], 142, 18, '#94a3b8', 'left');
-  text(ctx, '⌨️ Teclado', cols[1], 142, 20, '#4da3ff', 'left');
-  text(ctx, '🎮 Comando Xbox', cols[2], 142, 18, '#4ade80', 'left');
+  panel(ctx, x0, 104, 1000, 470, 'rgba(148,163,184,.35)', 'rgba(10,12,26,.88)', 16);
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x0, 104, 1000, 52, [16, 16, 0, 0]); ctx.clip();
+  const hg = ctx.createLinearGradient(x0, 0, x0 + 1000, 0);
+  hg.addColorStop(0, 'rgba(148,163,184,.12)');
+  hg.addColorStop(0.5, 'rgba(77,163,255,.18)');
+  hg.addColorStop(1, 'rgba(74,222,128,.15)');
+  ctx.fillStyle = hg;
+  ctx.fillRect(x0, 104, 1000, 52);
+  ctx.restore();
+  text(ctx, 'Ação', cols[0], 138, 18, '#94a3b8', 'left');
+  text(ctx, '⌨️ Teclado', cols[1], 138, 20, '#4da3ff', 'left');
+  text(ctx, '🎮 Comando Xbox', cols[2], 138, 18, '#4ade80', 'left');
   CONTROLS_TABLE.forEach(([act, kb, pad], i) => {
-    const y = 184 + i * 38;
-    if (i % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 + 10, y - 25, 980, 36); }
+    const y = 188 + i * 38;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.beginPath(); ctx.roundRect(x0 + 10, y - 25, 980, 36, 8); ctx.fill(); }
     text(ctx, act, cols[0], y, 17, '#e2e8f0', 'left', '600');
-    text(ctx, kb, cols[1], y, 19, '#fde047', 'left');
+    keycaps(ctx, kb, cols[1], y);
     text(ctx, pad, cols[2], y, 16, '#cbd5e1', 'left', '600');
   });
-  text(ctx, 'Menus: rato, setas/WASD + Enter, Esc para voltar. Duplo clique = ecrã inteiro.', W / 2, 604, 14, '#94a3b8', 'center', '500');
+  text(ctx, 'Menus: rato, setas/WASD + Enter, Esc para voltar. Duplo clique = ecrã inteiro.', W / 2, 606, 14, '#94a3b8', 'center', '500');
   buttons.forEach((b, i) => drawButton(ctx, b, i === ui.focus));
 }
 
@@ -291,10 +464,9 @@ function updateSelect(buttons) {
 
 function drawSelect(ctx, buttons) {
   const L = layout();
-  ctx.fillStyle = 'rgba(3,5,12,.62)';
-  ctx.fillRect(0, 0, W, H);
+  shade(ctx, 0.5, 0.8);
   const title = G.mode === '1p' ? 'ESCOLHE O TEU LUTADOR E O DO CPU' : 'TREINO · ESCOLHE QUEM QUERES EXPERIMENTAR';
-  outlined(ctx, title, W / 2 + 20, 46, 28, '#fde047', IMPACT, 7);
+  bigTitle(ctx, title, W / 2 + 20, 46, 28, '#fde047', '#f59e0b', 7);
   const act = activeSide();
 
   for (const b of buttons) {
@@ -304,9 +476,38 @@ function drawSelect(ctx, buttons) {
     const d = ALL[i];
     const pickedBy = [0, 1].filter((side) => !sideLocked(side) && sides()[side].ci === i);
     const hover = isHover(b);
-    const border = hover || pickedBy.length ? d.color : (d.secret ? 'rgba(236,72,153,.55)' : '#334155');
-    panel(ctx, b.x, b.y, b.w, b.h, border, pickedBy.length || hover ? 'rgba(24,28,52,.95)' : (d.secret ? 'rgba(40,10,32,.85)' : 'rgba(10,12,25,.85)'));
-    if (hover) { ctx.strokeStyle = d.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, 12); ctx.stroke(); }
+    const lit = hover || pickedBy.length > 0;
+    const by = b.y - (hover ? 3 : 0);
+    ctx.save();
+    ctx.shadowColor = lit ? d.color : 'rgba(0,0,0,.5)';
+    ctx.shadowBlur = lit ? 22 : 10;
+    ctx.shadowOffsetY = lit ? 0 : 4;
+    const cg = ctx.createLinearGradient(0, by, 0, by + b.h);
+    cg.addColorStop(0, d.secret ? 'rgba(52,14,42,.95)' : 'rgba(26,30,56,.95)');
+    cg.addColorStop(1, d.secret ? 'rgba(22,6,20,.95)' : 'rgba(8,10,22,.95)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.clip();
+    const glow = ctx.createRadialGradient(b.x + b.w / 2, by + b.h * 0.62, 6, b.x + b.w / 2, by + b.h * 0.62, b.w * 0.62);
+    glow.addColorStop(0, `${d.color}${lit ? '55' : '26'}`);
+    glow.addColorStop(1, `${d.color}00`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(b.x, by, b.w, b.h);
+    ctx.fillStyle = `${d.color}${lit ? 'ff' : '88'}`;
+    ctx.fillRect(b.x, by + b.h - 4, b.w, 4); // faixa de cor em baixo
+    const shine = ctx.createLinearGradient(0, by, 0, by + 40);
+    shine.addColorStop(0, 'rgba(255,255,255,.08)');
+    shine.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = shine;
+    ctx.fillRect(b.x, by, b.w, 40);
+    ctx.restore();
+    ctx.strokeStyle = lit ? d.color : (d.secret ? 'rgba(236,72,153,.5)' : 'rgba(148,163,184,.28)');
+    ctx.lineWidth = lit ? 2.5 : 1.5;
+    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.stroke();
+    ctx.save();
+    ctx.translate(0, by - b.y);
     const f = previews[i];
     const small = b.h < 200;
     const feet = b.y + (small ? 108 : 164);
@@ -316,21 +517,26 @@ function drawSelect(ctx, buttons) {
     } else drawFighter(ctx, f);
     text(ctx, d.name, b.x + b.w / 2, b.y + (small ? 130 : 192), small ? 18 : 22, d.color);
     text(ctx, d.title, b.x + b.w / 2, b.y + (small ? 145 : 208), small ? 11 : 12, '#cbd5e1', 'center', '600');
-    if (d.secret) text(ctx, '💗', b.x + b.w - 16, b.y + b.h - 10, 13, PINK);
+    if (d.secret) text(ctx, '💗', b.x + b.w - 16, b.y + b.h - 12, 13, PINK);
     pickedBy.forEach((side) => {
       const label = side === 1 ? 'CPU' : 'TU';
       const tx = side === 0 ? b.x + 8 : b.x + b.w - 54;
+      ctx.save();
+      ctx.shadowColor = SIDE_COLORS[side];
+      ctx.shadowBlur = 10;
       ctx.fillStyle = SIDE_COLORS[side];
-      ctx.beginPath(); ctx.roundRect(tx, b.y + 8, 46, 22, 6); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(tx, b.y + 8, 46, 22, 11); ctx.fill();
+      ctx.restore();
       text(ctx, label, tx + 23, b.y + 24, 13, '#0b0b12');
     });
+    ctx.restore();
   }
 
   for (const side of [0, 1]) drawSidePanel(ctx, side, side === act, buttons, L);
 
   // Coluna do meio
   const M = midCol(L);
-  outlined(ctx, 'VS', W / 2, M.vs, M.vsSize, '#fff', IMPACT, 8);
+  bigTitle(ctx, 'VS', W / 2, M.vs, M.vsSize, '#ffffff', '#94a3b8', 8);
   if (G.mode === '1p') text(ctx, 'Dificuldade do CPU (↑ ↓)', W / 2, M.label, 13, '#cbd5e1');
   for (const b of buttons) if (b.tag === 'fight' || b.tag === 'level') drawButton(ctx, b, false);
   const hy = G.mode === '1p' ? M.hint : L.side.y + 120;
@@ -349,17 +555,36 @@ function drawSidePanel(ctx, side, isActive, buttons, L) {
   const s = sides()[side];
   const locked = sideLocked(side);
   const d = locked ? DUMMY : ALL[s.ci];
-  panel(ctx, x, y, w, h, SIDE_COLORS[side], 'rgba(10,12,25,.9)');
-  if (isActive) {
-    ctx.strokeStyle = SIDE_COLORS[side];
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 12); ctx.stroke();
-  }
+  const sc = SIDE_COLORS[side];
+  ctx.save();
+  ctx.shadowColor = isActive ? sc : 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = isActive ? 24 + 6 * Math.sin(G.tick * 0.08) : 12;
+  const pg = ctx.createLinearGradient(0, y, 0, y + h);
+  pg.addColorStop(0, 'rgba(22,26,50,.95)');
+  pg.addColorStop(1, 'rgba(7,9,20,.95)');
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
+  const hg = ctx.createLinearGradient(0, y, 0, y + 100);
+  hg.addColorStop(0, `${d.color}40`);
+  hg.addColorStop(1, `${d.color}00`);
+  ctx.fillStyle = hg;
+  ctx.fillRect(x, y, w, 100);
+  ctx.fillStyle = sc;
+  ctx.fillRect(x, y, w, 4);
+  ctx.restore();
+  ctx.strokeStyle = isActive ? sc : `${sc}88`;
+  ctx.lineWidth = isActive ? 3 : 1.5;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
   const who = side === 1 ? (locked ? 'BONECO' : `CPU · ${CPU_LEVELS[G.setup.cpuLevel].name}`) : 'TU';
   text(ctx, who, x + 16, y + 24, 13, SIDE_COLORS[side], 'left');
   if (isActive && !s.ready) text(ctx, 'a escolher…', x + w - 16, y + 24, 13, '#fde047', 'right');
 
+  ctx.save(); ctx.shadowColor = d.color; ctx.shadowBlur = 14;
   text(ctx, d.name, x + w / 2, y + 62, compact ? 28 : 32, d.color);
+  ctx.restore();
   text(ctx, d.title, x + w / 2, y + 84, 13, '#cbd5e1', 'center', '600');
 
   if (locked) {
@@ -375,15 +600,21 @@ function drawSidePanel(ctx, side, isActive, buttons, L) {
   let yy = y + (compact ? 116 : 130);
   const step = compact ? 30 : 36;
   for (const [key, name, desc] of d.moves) {
+    if (key === 'RB') { // linha do ultimate com fundo dourado
+      const ug = ctx.createLinearGradient(x + 10, 0, x + w - 10, 0);
+      ug.addColorStop(0, 'rgba(250,204,21,.16)');
+      ug.addColorStop(1, 'rgba(250,204,21,0)');
+      ctx.fillStyle = ug;
+      ctx.beginPath(); ctx.roundRect(x + 10, yy - 20, w - 20, 30, 8); ctx.fill();
+    }
     ctx.fillStyle = keyColor[key];
     ctx.beginPath(); ctx.roundRect(x + 16, yy - 15, 26, 21, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.beginPath(); ctx.roundRect(x + 16, yy + 2, 26, 4, [0, 0, 8, 8]); ctx.fill();
     text(ctx, keyLabel[key], x + 29, yy + 1, 13, '#0b0b12');
-    text(ctx, name, x + 52, yy, 15, '#f1f5f9', 'left');
+    text(ctx, name, x + 52, yy, 15, key === 'RB' ? '#fde68a' : '#f1f5f9', 'left');
     const nw = ctx.measureText(name).width;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x, yy - 20, w - 10, 30); ctx.clip();
-    text(ctx, `· ${desc}`, x + 58 + nw, yy, 12, '#94a3b8', 'left', '500');
-    ctx.restore();
+    fitText(ctx, `· ${desc}`, x + 58 + nw, yy, w - 74 - nw, 12, '#94a3b8');
     yy += step;
   }
   wrapText(ctx, d.passive, x + 16, yy + 2, w - 32, 16, 12.5, '#fcd34d');
@@ -415,15 +646,44 @@ function endButtons() {
   ];
 }
 
+const confetti = Array.from({ length: 70 }, (_, i) => ({
+  x: (i * 97) % W, s: 0.6 + ((i * 37) % 10) / 10, ph: i * 1.7, c: ['#fde047', '#f472b6', '#4ade80', '#60a5fa', '#fb923c'][i % 5],
+}));
+
 function drawEnd(ctx, buttons) {
-  ctx.fillStyle = 'rgba(0,0,0,.62)';
+  ctx.fillStyle = 'rgba(3,5,14,.5)';
   ctx.fillRect(0, 0, W, H);
+  shade(ctx, 0.15, 0.8);
   const winner = G.winner;
+  const won = winner && (G.mode !== '1p' || winner.side === 0);
   if (winner) {
+    // holofote do vencedor
+    const sg = ctx.createLinearGradient(0, 0, 0, 520);
+    sg.addColorStop(0, `${winner.def.color}00`);
+    sg.addColorStop(1, `${winner.def.color}30`);
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.moveTo(W / 2 - 60, 0); ctx.lineTo(W / 2 + 60, 0); ctx.lineTo(W / 2 + 200, 500); ctx.lineTo(W / 2 - 200, 500); ctx.fill();
+    ctx.fillStyle = `${winner.def.color}44`;
+    ctx.beginPath(); ctx.ellipse(W / 2, 484, 150, 22, 0, 0, Math.PI * 2); ctx.fill();
+    if (won) { // confetis
+      for (const c of confetti) {
+        const y = ((G.tick * 1.6 * c.s + c.ph * 90) % (H + 40)) - 20;
+        const x = c.x + Math.sin(G.tick * 0.03 + c.ph) * 24;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(G.tick * 0.05 * c.s + c.ph);
+        ctx.fillStyle = c.c;
+        ctx.fillRect(-5, -3, 10, 6 * Math.abs(Math.sin(G.tick * 0.1 + c.ph)) + 1);
+        ctx.restore();
+      }
+    }
     const vsCpu = G.mode === '1p';
     const headline = vsCpu ? (winner.side === 0 ? 'VITÓRIA!' : 'DERROTA...') : 'VITÓRIA!';
-    outlined(ctx, headline, W / 2, 140, 90, '#fde047', IMPACT, 12);
+    if (won) bigTitle(ctx, headline, W / 2, 140, 90, '#fde047', '#f59e0b', 12);
+    else bigTitle(ctx, headline, W / 2, 140, 90, '#fca5a5', '#b91c1c', 12);
+    ctx.save(); ctx.shadowColor = winner.def.color; ctx.shadowBlur = 18;
     outlined(ctx, `${winner.def.name}, ${winner.def.title}`, W / 2, 200, 40, winner.def.color, IMPACT, 8);
+    ctx.restore();
     const f = winner;
     const saved = { x: f.x, y: f.y, facing: f.facing, anim: f.anim, animT: f.animT, animMax: f.animMax, vx: f.vx, onGround: f.onGround, inv: f.inv, stun: f.stun, dash: f.dash, blocking: f.blocking, fx: f.fx };
     if (f.pets) f._pets = f.pets.map((p) => ({ ...p }));
@@ -432,13 +692,16 @@ function drawEnd(ctx, buttons) {
     ctx.save(); ctx.translate(W / 2, 480); ctx.scale(1.8, 1.8); ctx.translate(-W / 2, -480); drawFighter(ctx, f); ctx.restore();
     Object.assign(f, saved);
     if (f._pets) { f.pets.forEach((p, i) => Object.assign(p, f._pets[i])); delete f._pets; }
-  } else outlined(ctx, 'EMPATE!', W / 2, 200, 90, '#fde047', IMPACT, 12);
+  } else bigTitle(ctx, 'EMPATE!', W / 2, 200, 90, '#fde047', '#f59e0b', 12);
 
-  let y = 540;
+  // Resultado de cada lutador num cartão
+  panel(ctx, W / 2 - 260, 512, 520, 76, 'rgba(148,163,184,.3)', 'rgba(8,10,22,.85)', 14);
+  let y = 542;
   for (const f of G.fighters) {
     const who = f.side === 1 ? (f.def.dummy ? '' : 'CPU') : 'TU';
-    text(ctx, `${who} ${f.def.name} — ${f.kos} K.O.`, W / 2, y, 18, f.def.color);
-    y += 26;
+    text(ctx, `${who} ${f.def.name}`, W / 2 - 236, y, 18, f.def.color, 'left');
+    text(ctx, `${f.kos} K.O.`, W / 2 + 236, y, 18, '#f1f5f9', 'right');
+    y += 28;
   }
   buttons.forEach((b, i) => drawButton(ctx, b, i === ui.focus));
 }
@@ -474,9 +737,11 @@ export function drawMenus(ctx) {
     drawArena(ctx);
     if (G.scene === 'fight' && !G.paused) drawButton(ctx, PAUSE_BUTTON, false);
     if (G.paused) {
-      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.fillStyle = 'rgba(3,5,14,.55)';
       ctx.fillRect(0, 0, W, H);
-      outlined(ctx, 'PAUSA', W / 2, 240, 90, '#fde047');
+      shade(ctx, 0.1, 0.7);
+      panel(ctx, W / 2 - 220, 150, 440, 450, 'rgba(253,224,71,.35)', 'rgba(10,12,26,.9)', 22);
+      bigTitle(ctx, 'PAUSA', W / 2, 250, 90, '#fde047', '#f59e0b', 12);
       pauseButtons().forEach((b, i) => drawButton(ctx, b, i === ui.focus));
     }
     if (G.scene === 'end') drawEnd(ctx, endButtons());
