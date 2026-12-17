@@ -9,7 +9,8 @@ import { CHARACTERS, ALL, DUMMY } from './characters.js';
 import { Fighter } from './fighter.js';
 import { CPU_LEVELS } from './ai.js';
 import { startFight } from './world.js';
-import { text, outlined, panel, wrapText, drawFighter, drawArena } from './render.js';
+import { text, outlined, panel, wrapText, drawFighter, drawArena, glowText, background, fightBackground } from './render.js';
+import { sprite, blit, blitRing, glowOnly } from './sprites.js';
 
 const ui = { focus: 0, activeSide: 0 };
 const PINK = '#ec4899';
@@ -44,12 +45,17 @@ const button = (x, y, w, h, label, onClick, opts = {}) => ({ x, y, w, h, label, 
 const isHover = (b) => mouse.inside && mouse.x >= b.x && mouse.x <= b.x + b.w && mouse.y >= b.y && mouse.y <= b.y + b.h;
 
 function drawButton(ctx, b, focused) {
-  const hover = isHover(b);
-  const on = (focused || hover) && !b.disabled;
-  const base = b.color || '#fde047';
+  const on = (focused || isHover(b)) && !b.disabled;
   const lift = on && !b.card ? -2 : 0; // o botão "sobe" um bocadinho quando está escolhido
+  const key = `btn|${b.w}|${b.h}|${b.label}|${b.sub}|${b.size}|${b.color}|${b.fill}|${b.border}|${b.textColor}|${b.selFill}`
+    + `|${b.primary ? 1 : 0}${b.selected ? 1 : 0}${b.disabled ? 1 : 0}${on ? 1 : 0}`;
+  blit(ctx, sprite(key, b.w, b.h, 28, (g) => { g.translate(-b.x, -b.y); paintButton(g, b, on); }), b.x, b.y + lift);
+}
+
+function paintButton(ctx, b, on) {
+  const base = b.color || '#fde047';
   const x = b.x;
-  const y = b.y + lift;
+  const y = b.y;
   const { w, h } = b;
   const r = Math.min(12, h / 2);
 
@@ -100,28 +106,37 @@ function drawButton(ctx, b, focused) {
   if (b.sub) text(ctx, b.sub, x + w / 2, ty + 18, 12, b.disabled ? '#475569' : (on ? '#e2e8f0' : '#94a3b8'), 'center', '600');
 }
 
-/** Título grande com relevo, contorno, brilho a pulsar e gradiente. */
+const MEAS = document.createElement('canvas').getContext('2d');
+
+/** Título grande com relevo, contorno, brilho a pulsar e gradiente (guardado como imagem; só o brilho pulsa). */
 function bigTitle(ctx, s, x, y, size, c1, c2, lw) {
-  ctx.save();
-  ctx.font = `${size}px ${IMPACT}`;
-  ctx.textAlign = 'center';
-  ctx.lineJoin = 'round';
-  ctx.fillStyle = '#000';
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = lw;
+  MEAS.font = `${size}px ${IMPACT}`;
+  const tw = Math.ceil(MEAS.measureText(s).width) + lw * 2 + 4;
   const depth = Math.max(2, Math.round(size / 16));
-  for (let k = 1; k <= depth; k++) ctx.strokeText(s, x, y + k); // relevo para baixo
-  ctx.shadowColor = c2;
-  ctx.shadowBlur = 26 + 10 * Math.sin(G.tick * 0.05);
-  ctx.strokeText(s, x, y);
-  ctx.shadowBlur = 0;
-  const g = ctx.createLinearGradient(0, y - size * 0.78, 0, y);
-  g.addColorStop(0, '#fffbe6');
-  g.addColorStop(0.35, c1);
-  g.addColorStop(1, c2);
-  ctx.fillStyle = g;
-  ctx.fillText(s, x, y);
-  ctx.restore();
+  const th = Math.ceil(size * 1.05) + lw + depth;
+  const ox = tw / 2;
+  const oy = Math.ceil(size * 0.85) + lw / 2;
+  const setup = (g) => { g.font = `${size}px ${IMPACT}`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = lw; };
+  const glow = sprite(`tglow|${s}|${size}|${c2}|${lw}`, tw, th, 44, (g) => glowOnly(g, c2, 30, (c) => {
+    setup(c); c.strokeStyle = '#000'; c.strokeText(s, ox, oy);
+  }));
+  const body = sprite(`tbody|${s}|${size}|${c1}|${c2}|${lw}`, tw, th, 4, (g) => {
+    setup(g);
+    g.strokeStyle = '#000';
+    for (let k = 1; k <= depth; k++) g.strokeText(s, ox, oy + k); // relevo para baixo
+    g.strokeText(s, ox, oy);
+    const grad = g.createLinearGradient(0, oy - size * 0.78, 0, oy);
+    grad.addColorStop(0, '#fffbe6');
+    grad.addColorStop(0.35, c1);
+    grad.addColorStop(1, c2);
+    g.fillStyle = grad;
+    g.fillText(s, ox, oy);
+  });
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = a * (0.72 + 0.28 * Math.sin(G.tick * 0.05));
+  blit(ctx, glow, x - ox, y - oy);
+  ctx.globalAlpha = a;
+  blit(ctx, body, x - ox, y - oy);
 }
 
 /** Escurece as margens do ecrã (fica tudo mais "cinema"). */
@@ -133,8 +148,34 @@ function shade(ctx, center = 0.25, edge = 0.75) {
   ctx.fillRect(0, 0, W, H);
 }
 
+/** Fundo dos menus: cenário + sombreado já juntos numa só imagem (1 cópia por frame em vez de 3 camadas). */
+const BACKDROPS = { title: [0.2, 0.7, 560], select: [0.5, 0.8, 0], controls: [0.55, 0.85, 0] };
+export function drawBackdrop(ctx) {
+  const k = BACKDROPS[G.scene];
+  if (!k) { ctx.drawImage(G.scene === 'fight' || G.scene === 'end' ? fightBackground() : background, 0, 0); return 1; }
+  ctx.drawImage(sprite(`backdrop|${G.scene}`, W, H, 0, (g) => {
+    g.drawImage(background, 0, 0);
+    shade(g, k[0], k[1]);
+    if (k[2]) bottomBar(g, k[2]);
+  }, true), 0, 0);
+  return 1 - (k[0] + k[1]) / 2; // estrelas e faúlhas ficam tão escuras como o sombreado
+}
+
+/** Camada escura por cima da luta (pausa e fim), guardada como imagem. */
+function overlay(ctx, alpha, center, edge) {
+  ctx.drawImage(sprite(`overlay|${alpha}|${center}|${edge}`, W, H, 0, (g) => {
+    g.fillStyle = `rgba(3,5,14,${alpha})`;
+    g.fillRect(0, 0, W, H);
+    shade(g, center, edge);
+  }), 0, 0);
+}
+
 /** Luz de palco por baixo de uma personagem. */
 function spotlight(ctx, x, y, color, rx = 70) {
+  blit(ctx, sprite(`spot|${color}|${rx}`, 320, 262, 4, (g) => { g.translate(160 - x, 240 - y); paintSpotlight(g, x, y, color, rx); }), x - 160, y - 240);
+}
+
+function paintSpotlight(ctx, x, y, color, rx) {
   const g = ctx.createRadialGradient(x, y - 90, 10, x, y - 60, 150);
   g.addColorStop(0, `${color}38`);
   g.addColorStop(1, `${color}00`);
@@ -209,8 +250,6 @@ export function placePreview(f, x, y, facing = 1) {
 }
 
 function drawTitle(ctx, buttons) {
-  shade(ctx, 0.2, 0.7);
-  bottomBar(ctx, 560);
   const bob = Math.sin(G.tick * 0.04) * 4;
   bigTitle(ctx, 'ADAMASTORES', W / 2, 190 + bob, 120, '#fde047', '#f59e0b', 14);
   bigTitle(ctx, 'ARENA', W / 2, 290 + bob, 96, '#ffb347', '#ea580c', 14);
@@ -302,7 +341,6 @@ function keycaps(ctx, s, x, y) {
 }
 
 function drawControls(ctx, buttons) {
-  shade(ctx, 0.55, 0.85);
   bigTitle(ctx, 'CONTROLOS', W / 2, 74, 56, '#fde047', '#f59e0b', 8);
 
   const x0 = 140;
@@ -464,7 +502,6 @@ function updateSelect(buttons) {
 
 function drawSelect(ctx, buttons) {
   const L = layout();
-  shade(ctx, 0.5, 0.8);
   const title = G.mode === '1p' ? 'ESCOLHE O TEU LUTADOR E O DO CPU' : 'TREINO · ESCOLHE QUEM QUERES EXPERIMENTAR';
   bigTitle(ctx, title, W / 2 + 20, 46, 28, '#fde047', '#f59e0b', 7);
   const act = activeSide();
@@ -478,56 +515,27 @@ function drawSelect(ctx, buttons) {
     const hover = isHover(b);
     const lit = hover || pickedBy.length > 0;
     const by = b.y - (hover ? 3 : 0);
-    ctx.save();
-    ctx.shadowColor = lit ? d.color : 'rgba(0,0,0,.5)';
-    ctx.shadowBlur = lit ? 22 : 10;
-    ctx.shadowOffsetY = lit ? 0 : 4;
-    const cg = ctx.createLinearGradient(0, by, 0, by + b.h);
-    cg.addColorStop(0, d.secret ? 'rgba(52,14,42,.95)' : 'rgba(26,30,56,.95)');
-    cg.addColorStop(1, d.secret ? 'rgba(22,6,20,.95)' : 'rgba(8,10,22,.95)');
-    ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.clip();
-    const glow = ctx.createRadialGradient(b.x + b.w / 2, by + b.h * 0.62, 6, b.x + b.w / 2, by + b.h * 0.62, b.w * 0.62);
-    glow.addColorStop(0, `${d.color}${lit ? '55' : '26'}`);
-    glow.addColorStop(1, `${d.color}00`);
-    ctx.fillStyle = glow;
-    ctx.fillRect(b.x, by, b.w, b.h);
-    ctx.fillStyle = `${d.color}${lit ? 'ff' : '88'}`;
-    ctx.fillRect(b.x, by + b.h - 4, b.w, 4); // faixa de cor em baixo
-    const shine = ctx.createLinearGradient(0, by, 0, by + 40);
-    shine.addColorStop(0, 'rgba(255,255,255,.08)');
-    shine.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = shine;
-    ctx.fillRect(b.x, by, b.w, 40);
-    ctx.restore();
-    ctx.strokeStyle = lit ? d.color : (d.secret ? 'rgba(236,72,153,.5)' : 'rgba(148,163,184,.28)');
-    ctx.lineWidth = lit ? 2.5 : 1.5;
-    ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.stroke();
+    const small = b.h < 200;
+    blit(ctx, sprite(`card|${i}|${b.w}|${b.h}|${lit ? 1 : 0}`, b.w, b.h, lit ? 30 : 16, (g) => { g.translate(-b.x, -by); paintCard(g, b, d, by, lit, small); }), b.x, by);
     ctx.save();
     ctx.translate(0, by - b.y);
     const f = previews[i];
-    const small = b.h < 200;
     const feet = b.y + (small ? 108 : 164);
     placePreview(f, b.x + b.w / 2 + (f.pets ? 30 : 0) - (d.id === 'daniela' ? 30 : 0), feet);
     if (small) {
       ctx.save(); ctx.translate(f.x, feet); ctx.scale(0.85, 0.85); ctx.translate(-f.x, -feet); drawFighter(ctx, f); ctx.restore();
     } else drawFighter(ctx, f);
-    text(ctx, d.name, b.x + b.w / 2, b.y + (small ? 130 : 192), small ? 18 : 22, d.color);
-    text(ctx, d.title, b.x + b.w / 2, b.y + (small ? 145 : 208), small ? 11 : 12, '#cbd5e1', 'center', '600');
-    if (d.secret) text(ctx, '💗', b.x + b.w - 16, b.y + b.h - 12, 13, PINK);
     pickedBy.forEach((side) => {
-      const label = side === 1 ? 'CPU' : 'TU';
       const tx = side === 0 ? b.x + 8 : b.x + b.w - 54;
-      ctx.save();
-      ctx.shadowColor = SIDE_COLORS[side];
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = SIDE_COLORS[side];
-      ctx.beginPath(); ctx.roundRect(tx, b.y + 8, 46, 22, 11); ctx.fill();
-      ctx.restore();
-      text(ctx, label, tx + 23, b.y + 24, 13, '#0b0b12');
+      blit(ctx, sprite(`badge|${side}`, 46, 22, 16, (g) => {
+        g.save();
+        g.shadowColor = SIDE_COLORS[side];
+        g.shadowBlur = 10;
+        g.fillStyle = SIDE_COLORS[side];
+        g.beginPath(); g.roundRect(0, 0, 46, 22, 11); g.fill();
+        g.restore();
+        text(g, side === 1 ? 'CPU' : 'TU', 23, 16, 13, '#0b0b12');
+      }), tx, b.y + 8);
     });
     ctx.restore();
   }
@@ -546,25 +554,81 @@ function drawSelect(ctx, buttons) {
   } else if ((G.tick >> 4) % 2) text(ctx, 'Enter para lutar!', W / 2, hy + 8, 15, '#4ade80');
 }
 
+/** Moldura de uma carta da seleção (com brilho, nome e título), em coordenadas do ecrã. */
+function paintCard(ctx, b, d, by, lit, small) {
+  ctx.save();
+  ctx.shadowColor = lit ? d.color : 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = lit ? 22 : 10;
+  ctx.shadowOffsetY = lit ? 0 : 4;
+  const cg = ctx.createLinearGradient(0, by, 0, by + b.h);
+  cg.addColorStop(0, d.secret ? 'rgba(52,14,42,.95)' : 'rgba(26,30,56,.95)');
+  cg.addColorStop(1, d.secret ? 'rgba(22,6,20,.95)' : 'rgba(8,10,22,.95)');
+  ctx.fillStyle = cg;
+  ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.clip();
+  const glow = ctx.createRadialGradient(b.x + b.w / 2, by + b.h * 0.62, 6, b.x + b.w / 2, by + b.h * 0.62, b.w * 0.62);
+  glow.addColorStop(0, `${d.color}${lit ? '55' : '26'}`);
+  glow.addColorStop(1, `${d.color}00`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(b.x, by, b.w, b.h);
+  ctx.fillStyle = `${d.color}${lit ? 'ff' : '88'}`;
+  ctx.fillRect(b.x, by + b.h - 4, b.w, 4); // faixa de cor em baixo
+  const shine = ctx.createLinearGradient(0, by, 0, by + 40);
+  shine.addColorStop(0, 'rgba(255,255,255,.08)');
+  shine.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(b.x, by, b.w, 40);
+  ctx.restore();
+  ctx.strokeStyle = lit ? d.color : (d.secret ? 'rgba(236,72,153,.5)' : 'rgba(148,163,184,.28)');
+  ctx.lineWidth = lit ? 2.5 : 1.5;
+  ctx.beginPath(); ctx.roundRect(b.x, by, b.w, b.h, 12); ctx.stroke();
+  text(ctx, d.name, b.x + b.w / 2, by + (small ? 130 : 192), small ? 18 : 22, d.color);
+  text(ctx, d.title, b.x + b.w / 2, by + (small ? 145 : 208), small ? 11 : 12, '#cbd5e1', 'center', '600');
+  if (d.secret) text(ctx, '💗', b.x + b.w - 16, by + b.h - 12, 13, PINK);
+}
+
 function drawSidePanel(ctx, side, isActive, buttons, L) {
   const x = sideX(side);
   const y = L.side.y;
   const w = L.side.w;
   const h = L.side.h;
-  const compact = L.secret;
   const s = sides()[side];
   const locked = sideLocked(side);
   const d = locked ? DUMMY : ALL[s.ci];
   const sc = SIDE_COLORS[side];
-  ctx.save();
-  ctx.shadowColor = isActive ? sc : 'rgba(0,0,0,.5)';
-  ctx.shadowBlur = isActive ? 24 + 6 * Math.sin(G.tick * 0.08) : 12;
+  const who = side === 1 ? (locked ? 'BONECO' : `CPU · ${CPU_LEVELS[G.setup.cpuLevel].name}`) : 'TU';
+  const choosing = isActive && !s.ready;
+
+  // brilho/sombra à volta (só a opacidade pulsa) + painel guardado como imagem
+  const glow = sprite(`sglow|${w}|${h}|${isActive ? sc : 'shadow'}`, w, h, 40, (g) => glowOnly(g, isActive ? sc : 'rgba(0,0,0,.5)', isActive ? 26 : 12, (c) => {
+    c.fillStyle = '#000';
+    c.beginPath(); c.roundRect(0, 0, w, h, 14); c.fill();
+  }));
+  const a = ctx.globalAlpha;
+  if (isActive) ctx.globalAlpha = a * (0.8 + 0.2 * Math.sin(G.tick * 0.08));
+  blitRing(ctx, glow, x, y, 16); // o meio fica tapado pelo painel
+  ctx.globalAlpha = a;
+  const key = `side|${side}|${d.id}|${isActive ? 1 : 0}|${choosing ? 1 : 0}|${L.secret ? 1 : 0}|${who}|${w}|${h}`;
+  blit(ctx, sprite(key, w, h, 4, (g) => { g.translate(-x, -y); paintSidePanel(g, x, y, w, h, sc, d, who, isActive, choosing, L.secret, locked); }), x, y);
+
+  if (locked) {
+    const f = dummyPreview;
+    placePreview(f, x + w / 2, y + 220, -1);
+    ctx.save(); ctx.translate(x + w / 2, y + 220); ctx.scale(1.3, 1.3); ctx.translate(-(x + w / 2), -(y + 220)); drawFighter(ctx, f); ctx.restore();
+    return;
+  }
+  for (const b of buttons) if (b.x >= x && b.x < x + w && b.y >= y) drawButton(ctx, b, false);
+}
+
+/** Parte fixa do painel lateral: fundo, nome, golpes e passiva. */
+function paintSidePanel(ctx, x, y, w, h, sc, d, who, isActive, choosing, compact, locked) {
   const pg = ctx.createLinearGradient(0, y, 0, y + h);
   pg.addColorStop(0, 'rgba(22,26,50,.95)');
   pg.addColorStop(1, 'rgba(7,9,20,.95)');
   ctx.fillStyle = pg;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
-  ctx.restore();
   ctx.save();
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
   const hg = ctx.createLinearGradient(0, y, 0, y + 100);
@@ -578,9 +642,8 @@ function drawSidePanel(ctx, side, isActive, buttons, L) {
   ctx.strokeStyle = isActive ? sc : `${sc}88`;
   ctx.lineWidth = isActive ? 3 : 1.5;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
-  const who = side === 1 ? (locked ? 'BONECO' : `CPU · ${CPU_LEVELS[G.setup.cpuLevel].name}`) : 'TU';
-  text(ctx, who, x + 16, y + 24, 13, SIDE_COLORS[side], 'left');
-  if (isActive && !s.ready) text(ctx, 'a escolher…', x + w - 16, y + 24, 13, '#fde047', 'right');
+  text(ctx, who, x + 16, y + 24, 13, sc, 'left');
+  if (choosing) text(ctx, 'a escolher…', x + w - 16, y + 24, 13, '#fde047', 'right');
 
   ctx.save(); ctx.shadowColor = d.color; ctx.shadowBlur = 14;
   text(ctx, d.name, x + w / 2, y + 62, compact ? 28 : 32, d.color);
@@ -588,13 +651,9 @@ function drawSidePanel(ctx, side, isActive, buttons, L) {
   text(ctx, d.title, x + w / 2, y + 84, 13, '#cbd5e1', 'center', '600');
 
   if (locked) {
-    const f = dummyPreview;
-    placePreview(f, x + w / 2, y + 220, -1);
-    ctx.save(); ctx.translate(x + w / 2, y + 220); ctx.scale(1.3, 1.3); ctx.translate(-(x + w / 2), -(y + 220)); drawFighter(ctx, f); ctx.restore();
     wrapText(ctx, 'Não se mexe nem ataca e tem vidas infinitas. O teu ultimate carrega 3x mais rápido.', x + 30, y + 256, w - 60, 18, 14, '#94a3b8');
     return;
   }
-
   const keyColor = { X: '#3b82f6', Y: '#eab308', B: '#ef4444', RB: '#a3a3a3' };
   const keyLabel = { X: 'J', Y: 'K', B: 'L', RB: 'U' }; // teclas do teclado
   let yy = y + (compact ? 116 : 130);
@@ -618,7 +677,6 @@ function drawSidePanel(ctx, side, isActive, buttons, L) {
     yy += step;
   }
   wrapText(ctx, d.passive, x + 16, yy + 2, w - 32, 16, 12.5, '#fcd34d');
-  for (const b of buttons) if (b.x >= x && b.x < x + w && b.y >= y) drawButton(ctx, b, false);
 }
 
 // ====================================================================== PAUSA e FIM
@@ -651,20 +709,22 @@ const confetti = Array.from({ length: 70 }, (_, i) => ({
 }));
 
 function drawEnd(ctx, buttons) {
-  ctx.fillStyle = 'rgba(3,5,14,.5)';
-  ctx.fillRect(0, 0, W, H);
-  shade(ctx, 0.15, 0.8);
+  overlay(ctx, 0.5, 0.15, 0.8);
   const winner = G.winner;
   const won = winner && (G.mode !== '1p' || winner.side === 0);
   if (winner) {
-    // holofote do vencedor
-    const sg = ctx.createLinearGradient(0, 0, 0, 520);
-    sg.addColorStop(0, `${winner.def.color}00`);
-    sg.addColorStop(1, `${winner.def.color}30`);
-    ctx.fillStyle = sg;
-    ctx.beginPath(); ctx.moveTo(W / 2 - 60, 0); ctx.lineTo(W / 2 + 60, 0); ctx.lineTo(W / 2 + 200, 500); ctx.lineTo(W / 2 - 200, 500); ctx.fill();
-    ctx.fillStyle = `${winner.def.color}44`;
-    ctx.beginPath(); ctx.ellipse(W / 2, 484, 150, 22, 0, 0, Math.PI * 2); ctx.fill();
+    // holofote do vencedor (guardado como imagem por cor)
+    const wc = winner.def.color;
+    blit(ctx, sprite(`endspot|${wc}`, 400, 510, 2, (g) => {
+      g.translate(200 - W / 2, 0);
+      const sg = g.createLinearGradient(0, 0, 0, 520);
+      sg.addColorStop(0, `${wc}00`);
+      sg.addColorStop(1, `${wc}30`);
+      g.fillStyle = sg;
+      g.beginPath(); g.moveTo(W / 2 - 60, 0); g.lineTo(W / 2 + 60, 0); g.lineTo(W / 2 + 200, 500); g.lineTo(W / 2 - 200, 500); g.fill();
+      g.fillStyle = `${wc}44`;
+      g.beginPath(); g.ellipse(W / 2, 484, 150, 22, 0, 0, Math.PI * 2); g.fill();
+    }), W / 2 - 200, 0);
     if (won) { // confetis
       for (const c of confetti) {
         const y = ((G.tick * 1.6 * c.s + c.ph * 90) % (H + 40)) - 20;
@@ -681,9 +741,7 @@ function drawEnd(ctx, buttons) {
     const headline = vsCpu ? (winner.side === 0 ? 'VITÓRIA!' : 'DERROTA...') : 'VITÓRIA!';
     if (won) bigTitle(ctx, headline, W / 2, 140, 90, '#fde047', '#f59e0b', 12);
     else bigTitle(ctx, headline, W / 2, 140, 90, '#fca5a5', '#b91c1c', 12);
-    ctx.save(); ctx.shadowColor = winner.def.color; ctx.shadowBlur = 18;
-    outlined(ctx, `${winner.def.name}, ${winner.def.title}`, W / 2, 200, 40, winner.def.color, IMPACT, 8);
-    ctx.restore();
+    glowText(ctx, `${winner.def.name}, ${winner.def.title}`, W / 2, 200, 40, winner.def.color, IMPACT, 8, 18);
     const f = winner;
     const saved = { x: f.x, y: f.y, facing: f.facing, anim: f.anim, animT: f.animT, animMax: f.animMax, vx: f.vx, onGround: f.onGround, inv: f.inv, stun: f.stun, dash: f.dash, blocking: f.blocking, fx: f.fx };
     if (f.pets) f._pets = f.pets.map((p) => ({ ...p }));
@@ -737,9 +795,7 @@ export function drawMenus(ctx) {
     drawArena(ctx);
     if (G.scene === 'fight' && !G.paused) drawButton(ctx, PAUSE_BUTTON, false);
     if (G.paused) {
-      ctx.fillStyle = 'rgba(3,5,14,.55)';
-      ctx.fillRect(0, 0, W, H);
-      shade(ctx, 0.1, 0.7);
+      overlay(ctx, 0.55, 0.1, 0.7);
       panel(ctx, W / 2 - 220, 150, 440, 450, 'rgba(253,224,71,.35)', 'rgba(10,12,26,.9)', 22);
       bigTitle(ctx, 'PAUSA', W / 2, 250, 90, '#fde047', '#f59e0b', 12);
       pauseButtons().forEach((b, i) => drawButton(ctx, b, i === ui.focus));

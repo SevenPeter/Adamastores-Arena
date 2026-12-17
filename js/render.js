@@ -7,6 +7,7 @@ import { FIGHT_HINT } from './input.js';
 import { drawPet } from './npc.js';
 import { drawFighter, drawPaper, drawHeart } from './draw-fighter.js';
 import { drawArenaProps, sexismReasons } from './arena.js';
+import { sprite, blit, glowOnly } from './sprites.js';
 
 export { drawFighter };
 
@@ -29,29 +30,46 @@ export function outlined(ctx, s, x, y, size, color, font = IMPACT, lw = 8) {
   ctx.fillText(s, x, y);
 }
 
+const MEAS = document.createElement('canvas').getContext('2d');
+
+/** Texto com contorno e brilho à volta, guardado como imagem (o brilho desfocado é caro). */
+export function glowText(ctx, s, x, y, size, color, font = IMPACT, lw = 8, blur = 18, glow = color) {
+  MEAS.font = `${size}px ${font}`;
+  const tw = Math.ceil(MEAS.measureText(s).width) + lw * 2 + 4;
+  const th = Math.ceil(size * 1.25) + lw * 2;
+  const by = Math.ceil(size * 0.95) + lw; // linha de base dentro da imagem
+  blit(ctx, sprite(`gtext|${s}|${size}|${color}|${font}|${lw}|${blur}|${glow}`, tw, th, blur + 10, (g) => {
+    g.shadowColor = glow;
+    g.shadowBlur = blur;
+    outlined(g, s, tw / 2, by, size, color, font, lw);
+  }), x - tw / 2, y - by);
+}
+
 export function panel(ctx, x, y, w, h, border, fill = 'rgba(10,12,25,.82)', radius = 10) {
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.45)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fill();
-  ctx.restore();
-  // brilho suave em cima
-  const shine = ctx.createLinearGradient(0, y, 0, y + Math.min(h, 60));
-  shine.addColorStop(0, 'rgba(255,255,255,.07)');
-  shine.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = shine;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fill();
-  if (border) {
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
+  blit(ctx, sprite(`panel|${w}|${h}|${border}|${fill}|${radius}`, w, h, 22, (g) => {
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.45)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 4;
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(0, 0, w, h, radius);
+    g.fill();
+    g.restore();
+    // brilho suave em cima
+    const shine = g.createLinearGradient(0, 0, 0, Math.min(h, 60));
+    shine.addColorStop(0, 'rgba(255,255,255,.07)');
+    shine.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = shine;
+    g.beginPath();
+    g.roundRect(0, 0, w, h, radius);
+    g.fill();
+    if (border) {
+      g.strokeStyle = border;
+      g.lineWidth = 2;
+      g.stroke();
+    }
+  }), x, y);
 }
 
 export function wrapText(ctx, s, x, y, maxW, lineH, size, color) {
@@ -78,7 +96,7 @@ background.height = H;
 const HORIZON = 545;
 
 (function paintBackground() {
-  const g = background.getContext('2d');
+  const g = background.getContext('2d', { alpha: false }); // opaco: copia-se mais depressa
   let seed = 7;
   const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -278,6 +296,19 @@ vignette.height = H;
   g.fillStyle = v;
   g.fillRect(0, 0, W, H);
 })();
+/** Cenário da luta já com a vinheta por cima, numa só imagem opaca (1 cópia por frame em vez de 2). */
+let fightBg = null;
+export function fightBackground() {
+  if (!fightBg) {
+    fightBg = document.createElement('canvas');
+    fightBg.width = W;
+    fightBg.height = H;
+    const g = fightBg.getContext('2d', { alpha: false });
+    g.drawImage(background, 0, 0);
+    g.drawImage(vignette, 0, 0);
+  }
+  return fightBg;
+}
 
 // Estrelas que piscam, ondas e faúlhas: desenhadas em todos os ecrãs, por cima do cenário
 let rs = 99;
@@ -286,25 +317,25 @@ const TWINKLE = Array.from({ length: 36 }, () => ({ x: RR() * W, y: RR() * 300, 
 const WAVES = Array.from({ length: 34 }, () => ({ x: RR() * W, y: HORIZON + 8 + RR() * 85, w: 18 + RR() * 34, v: RR() * 12 + 6 }));
 const EMBERS = Array.from({ length: 22 }, () => ({ x: RR() * W, y: RR() * H, v: RR() * 18 + 10, s: RR() * 2 + 1, p: RR() * 6.28 }));
 
-export function drawAmbient(ctx) {
+export function drawAmbient(ctx, dim = 1) {
   const t = performance.now() / 1000;
   ctx.save();
   ctx.fillStyle = '#fff';
   for (const s of TWINKLE) {
-    ctx.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.sin(t * s.v + s.p));
+    ctx.globalAlpha = dim * (0.25 + 0.75 * Math.max(0, Math.sin(t * s.v + s.p)));
     ctx.fillRect(s.x, s.y, s.s, s.s);
   }
   ctx.strokeStyle = 'rgba(255,200,160,.28)';
   ctx.lineWidth = 2;
   for (const wv of WAVES) {
     const x = ((wv.x + t * wv.v) % (W + 60)) - 30;
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 1.5 + wv.x);
+    ctx.globalAlpha = dim * (0.5 + 0.5 * Math.sin(t * 1.5 + wv.x));
     ctx.beginPath(); ctx.moveTo(x, wv.y); ctx.lineTo(x + wv.w, wv.y); ctx.stroke();
   }
   for (const e of EMBERS) {
     const y = ((e.y - t * e.v) % H + H) % H;
     const x = e.x + Math.sin(t * 0.8 + e.p) * 14;
-    ctx.globalAlpha = 0.35 * (1 - Math.abs(y - H / 2) / (H / 2)) + 0.1;
+    ctx.globalAlpha = dim * (0.35 * (1 - Math.abs(y - H / 2) / (H / 2)) + 0.1);
     ctx.fillStyle = '#ffb27a';
     ctx.beginPath(); ctx.arc(x, y, e.s, 0, Math.PI * 2); ctx.fill();
   }
@@ -470,7 +501,6 @@ export function drawArena(ctx) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  ctx.drawImage(vignette, 0, 0);
   if (G.flash) {
     ctx.fillStyle = G.flash.color;
     ctx.globalAlpha = Math.max(0, G.flash.alpha);
@@ -480,10 +510,12 @@ export function drawArena(ctx) {
   drawHud(ctx);
   drawCutIn(ctx);
   drawBanners(ctx);
-  // ajuda de teclas no fundo do ecrã
-  ctx.fillStyle = 'rgba(0,0,0,.55)';
-  ctx.fillRect(0, H - 26, W, 26);
-  text(ctx, FIGHT_HINT, W / 2, H - 8, 12, '#cbd5e1', 'center', '600');
+  // ajuda de teclas no fundo do ecrã (imagem fixa)
+  ctx.drawImage(sprite('fighthint', W, 26, 0, (g) => {
+    g.fillStyle = 'rgba(0,0,0,.55)';
+    g.fillRect(0, 0, W, 26);
+    text(g, FIGHT_HINT, W / 2, 18, 12, '#cbd5e1', 'center', '600');
+  }), 0, H - 26);
 }
 
 function hpColors(hp) {
@@ -501,7 +533,15 @@ function bar(ctx, x, y, w, h, frac, fill, rtl) {
   ctx.beginPath(); ctx.roundRect(rtl ? x + w - fw : x, y, fw, h, h / 2); ctx.fill();
 }
 
-function drawPortrait(ctx, f, cx, cy, r) {
+/** Retrato redondo no HUD: a personagem parada, sem animais nem efeitos (guardado como imagem). */
+function drawPortrait(ctx, f, cx, cy, r, rtl) {
+  const id = f.def.id;
+  const look = id === 'unknown' ? Math.floor(G.tick / 30) % 48 : 0; // a La Mysteria muda de visual
+  const key = `portrait|${id}|${rtl}|${f.form}|${f.dead ? 1 : 0}|${f.out ? 1 : 0}|${look}`;
+  blit(ctx, sprite(key, r * 2, r * 2, 4, (g) => paintPortrait(g, f, r, r, r, rtl)), cx - r, cy - r);
+}
+
+function paintPortrait(ctx, f, cx, cy, r, rtl) {
   const c = f.def.color;
   ctx.save();
   const bg = ctx.createRadialGradient(cx, cy - 6, 4, cx, cy, r);
@@ -512,10 +552,9 @@ function drawPortrait(ctx, f, cx, cy, r) {
   ctx.clip();
   const base = ctx.getTransform();
   if (!f.out) {
-    // retrato "limpo": a mesma personagem, parada, sem animais nem efeitos
     const face = Object.create(f);
     Object.assign(face, {
-      x: 0, y: 0, facing: f.def.id === 'daniela' ? 1 : (cx < W / 2 ? 1 : -1), walk: 0, vx: 0, vy: 0, onGround: true,
+      x: 0, y: 0, facing: f.def.id === 'daniela' ? 1 : (rtl ? -1 : 1), walk: 0, vx: 0, vy: 0, onGround: true,
       pets: null, dash: 0, blocking: false, anim: null, animT: 0, animMax: 0, stun: 0, inv: 0,
       buff: { efficiency: 0 }, fx: {}, offside: 0, dead: false, out: false, chorePose: null,
     });
@@ -542,6 +581,66 @@ function drawPortrait(ctx, f, cx, cy, r) {
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
 }
 
+/** Parte fixa do painel do HUD (fundo, faixa de cor, nome, título e corações), em coordenadas locais. */
+function paintHudPanel(ctx, f, rtl, w, h) {
+  const x = 0;
+  const y = 0;
+  const d = f.def;
+  const accent = d.dummy ? '#6b7280' : SIDE_COLORS[f.side];
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = 12;
+  const bg = ctx.createLinearGradient(0, y, 0, y + h);
+  bg.addColorStop(0, 'rgba(30,27,58,.92)');
+  bg.addColorStop(1, 'rgba(8,10,22,.92)');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
+  ctx.fillStyle = d.color;
+  ctx.fillRect(rtl ? x + w - 5 : x, y, 5, h);
+  const glow = ctx.createLinearGradient(rtl ? x + w : x, 0, rtl ? x + w - 160 : x + 160, 0);
+  glow.addColorStop(0, `${d.color}33`);
+  glow.addColorStop(1, `${d.color}00`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  ctx.strokeStyle = `${accent}aa`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
+
+  const bx = rtl ? x + 14 : x + 84;
+  const bw = w - 98;
+  const tag = d.dummy ? '' : (f.dev === 'cpu' ? 'CPU · ' : 'TU · ');
+  const align = rtl ? 'right' : 'left';
+  const nx = rtl ? bx + bw : bx;
+  text(ctx, `${tag}${d.name}`, nx, y + 22, 18, d.color, align);
+  const nameW = ctx.measureText(`${tag}${d.name}`).width;
+  text(ctx, d.title, rtl ? nx - nameW - 8 : nx + nameW + 8, y + 22, 11, '#94a3b8', align, '600');
+  const lx = rtl ? bx + 8 : bx + bw - 8;
+  if (f.lives === Infinity) text(ctx, '∞', lx, y + 22, 18, '#cbd5e1', 'center');
+  else {
+    for (let k = 0; k < 3; k++) {
+      const hx = rtl ? lx + k * 17 : lx - k * 17;
+      drawHeart(ctx, hx, y + 16, 15, k < f.lives ? d.color : '#334155');
+    }
+  }
+  // fundo das barras
+  const by = y + 32;
+  ctx.fillStyle = 'rgba(2,6,23,.85)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, 17, 8.5); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(bx, by + 23, bw, 8, 4); ctx.fill();
+}
+
+/** Brilho dourado da barra de ultimate cheia (pulsa com globalAlpha em vez de recalcular a sombra). */
+function ultGlow(bw, uh) {
+  return sprite(`ultglow|${bw}|${uh}`, bw, uh, 24, (g) => glowOnly(g, '#fde047', 14, (c) => {
+    c.fillStyle = '#fde047';
+    c.beginPath(); c.roundRect(0, 0, bw, uh, 4); c.fill();
+  }));
+}
+
 function drawHud(ctx) {
   const w = 420;
   const h = 80;
@@ -550,53 +649,13 @@ function drawHud(ctx) {
     const x = rtl ? W - 16 - w : 16;
     const y = 10;
     const d = f.def;
-    const accent = d.dummy ? '#6b7280' : SIDE_COLORS[f.side];
+    const lives = f.lives === Infinity ? 'inf' : f.lives;
+    blit(ctx, sprite(`hud|${d.id}|${f.side}|${rtl}|${f.dev}|${lives}|${w}`, w, h, 16, (g) => paintHudPanel(g, f, rtl, w, h)), x, y);
+    drawPortrait(ctx, f, rtl ? x + w - 44 : x + 44, y + h / 2, 28, rtl);
 
-    // Painel com faixa de cor do lado de fora
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.5)';
-    ctx.shadowBlur = 12;
-    const bg = ctx.createLinearGradient(0, y, 0, y + h);
-    bg.addColorStop(0, 'rgba(30,27,58,.92)');
-    bg.addColorStop(1, 'rgba(8,10,22,.92)');
-    ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
-    ctx.fillStyle = d.color;
-    ctx.fillRect(rtl ? x + w - 5 : x, y, 5, h);
-    const glow = ctx.createLinearGradient(rtl ? x + w : x, 0, rtl ? x + w - 160 : x + 160, 0);
-    glow.addColorStop(0, `${d.color}33`);
-    glow.addColorStop(1, `${d.color}00`);
-    ctx.fillStyle = glow;
-    ctx.fillRect(x, y, w, h);
-    ctx.restore();
-    ctx.strokeStyle = `${accent}aa`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
-
-    const pr = 28;
-    const pcx = rtl ? x + w - 44 : x + 44;
-    drawPortrait(ctx, f, pcx, y + h / 2, pr);
-
-    // Nome, título e vidas
     const bx = rtl ? x + 14 : x + 84;
     const bw = w - 98;
-    const tag = d.dummy ? '' : (f.dev === 'cpu' ? 'CPU · ' : 'TU · ');
     const align = rtl ? 'right' : 'left';
-    const nx = rtl ? bx + bw : bx;
-    text(ctx, `${tag}${d.name}`, nx, y + 22, 18, d.color, align);
-    const nameW = ctx.measureText(`${tag}${d.name}`).width;
-    text(ctx, d.title, rtl ? nx - nameW - 8 : nx + nameW + 8, y + 22, 11, '#94a3b8', align, '600');
-    const lx = rtl ? bx + 8 : bx + bw - 8;
-    if (f.lives === Infinity) text(ctx, '∞', lx, y + 22, 18, '#cbd5e1', 'center');
-    else {
-      for (let k = 0; k < 3; k++) {
-        const hx = rtl ? lx + k * 17 : lx - k * 17;
-        drawHeart(ctx, hx, y + 16, 15, k < f.lives ? d.color : '#334155');
-      }
-    }
 
     // Vida: rasto branco do dano recente + parte "procrastinada" do Filipe a laranja
     const hp = Math.max(0, f.hp);
@@ -604,8 +663,6 @@ function drawHud(ctx) {
     else f._ghost += (hp - f._ghost) * 0.05;
     const by = y + 32;
     const bh = 17;
-    ctx.fillStyle = 'rgba(2,6,23,.85)';
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     bar(ctx, bx, by, bw, bh, f._ghost / 100, 'rgba(254,226,226,.85)', rtl);
     const [c1, c2] = hpColors(hp);
     const hg = ctx.createLinearGradient(0, by, 0, by + bh);
@@ -627,15 +684,16 @@ function drawHud(ctx) {
     const full = f.ult >= 100;
     const uy = by + bh + 6;
     const uh = 8;
-    ctx.fillStyle = 'rgba(2,6,23,.85)';
-    ctx.beginPath(); ctx.roundRect(bx, uy, bw, uh, 4); ctx.fill();
     const ug = ctx.createLinearGradient(bx, 0, bx + bw, 0);
     if (full) { ug.addColorStop(0, '#f59e0b'); ug.addColorStop(0.5, '#fde047'); ug.addColorStop(1, '#f59e0b'); }
     else { ug.addColorStop(0, '#7c3aed'); ug.addColorStop(1, '#ec4899'); }
-    if (full) { ctx.save(); ctx.shadowColor = '#fde047'; ctx.shadowBlur = 10 + 6 * Math.sin(G.tick * 0.2); }
+    if (full) {
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(G.tick * 0.2);
+      blit(ctx, ultGlow(bw, uh), bx, uy);
+      ctx.globalAlpha = 1;
+    }
     bar(ctx, bx, uy, bw, uh, f.ult / 100, ug, rtl);
     if (full) {
-      ctx.restore();
       const sx = bx + ((G.tick * 6) % (bw + 60)) - 30; // brilho a passar
       ctx.save();
       ctx.beginPath(); ctx.roundRect(bx, uy, bw, uh, 4); ctx.clip();
@@ -705,11 +763,8 @@ function drawBanners(ctx) {
     ctx.globalAlpha = a;
     ctx.translate(W / 2, cy);
     ctx.scale(scale, scale);
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = 18;
-    outlined(ctx, b.text, 0, 0, b.size, b.color, IMPACT, 10);
-    ctx.shadowBlur = 0;
-    if (b.sub) outlined(ctx, b.sub, 0, 34, 22, '#fff', FONT, 5);
+    glowText(ctx, b.text, 0, 0, b.size, b.color, IMPACT, 10, 18);
+    if (b.sub) glowText(ctx, b.sub, 0, 34, 22, '#fff', FONT, 5, 0);
     ctx.restore();
   });
 }
@@ -754,10 +809,12 @@ function drawCutIn(ctx) {
   ctx.strokeStyle = f.def.color;
   ctx.globalAlpha = 0.35 * fade;
   ctx.lineWidth = 14;
+  ctx.beginPath(); // todas as riscas num só traço (muito mais barato do que 36)
   for (let i = -6; i < 30; i++) {
     const x = i * 60 + ((G.tick * 14) % 60);
-    ctx.beginPath(); ctx.moveTo(x, top - 20); ctx.lineTo(x - 120, top + bandH + 20); ctx.stroke();
+    ctx.moveTo(x, top - 20); ctx.lineTo(x - 120, top + bandH + 20);
   }
+  ctx.stroke();
   ctx.globalAlpha = fade;
   // Personagem em grande
   const px = lerp(-200, 260, slide);

@@ -14,6 +14,9 @@ Joga-se com o teclado (o comando Xbox também funciona). HTML5 + JavaScript puro
 > Abrir o `index.html` com duplo clique **não funciona**: os módulos JavaScript precisam de ser servidos por HTTP.
 > Duplo clique dentro do jogo põe-no em ecrã inteiro.
 
+**Contador de fps:** junta `?fps` ao fim do endereço (ex.: `http://127.0.0.1:5500/index.html?fps`)
+e aparece um contador no canto de baixo (verde = 60 fps).
+
 ## Modos
 
 - **1 Jogador**: escolhes o teu lutador e o do CPU (Fácil, Normal ou Difícil). 3 vidas cada.
@@ -110,7 +113,7 @@ Quando um namorado luta contra a namorada, ele leva com o debuff
 ```
 index.html            página (só o canvas)
 css/style.css         estilo da página
-js/main.js            ciclo do jogo (60 passos/segundo)
+js/main.js            ciclo do jogo (60 passos/segundo) e contador de fps (?fps)
 js/config.js          constantes (tamanho, chão, plataformas) e utilitários
 js/state.js           estado partilhado (lutadores, projéteis, efeitos…)
 js/input.js           teclado, comando (Gamepad API) e rato
@@ -128,6 +131,7 @@ js/ai.js              o CPU
 js/world.js           começar a luta, projéteis, golpes, muralhas
 js/arena.js           Modo sexismo: mesa, loiça, máquina, casa de banho, contratempos
 js/render.js          arena, estados por cima dos bonecos e HUD
+js/sprites.js         imagens prontas em memória (painéis, brilhos, títulos) para manter os 60 fps
 js/ui.js              menus (título, controlos, seleção, pausa, fim)
 ```
 

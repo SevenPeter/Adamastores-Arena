@@ -1,6 +1,7 @@
 // Desenhos de figurantes (noivo, damas de honor, polícia, velhote...) e de adereços
 // (meeple, livros, cristais, cadeira, tubarão, cocós...). Tudo em coordenadas do mundo.
 
+import { sprite, blit } from './sprites.js';
 import { G } from './state.js';
 
 function seg(ctx, a, b) {
@@ -187,17 +188,23 @@ export function drawBook(ctx, x, y, rot = 0, color = '#dc2626', label = null, sc
 }
 
 export function drawCrystal(ctx, x, y, rot, color = '#a78bfa') {
+  // brilho à volta já pronto (imagem guardada) em vez de uma sombra desfocada em cada frame
+  blit(ctx, sprite(`crystalglow|${color}`, 44, 44, 0, (g) => {
+    const rg = g.createRadialGradient(22, 22, 2, 22, 22, 22);
+    rg.addColorStop(0, `${color}cc`);
+    rg.addColorStop(0.45, `${color}55`);
+    rg.addColorStop(1, `${color}00`);
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 44, 44);
+  }), x - 22, y - 22);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 14;
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, -12); ctx.lineTo(7, -2); ctx.lineTo(4, 11); ctx.lineTo(-4, 11); ctx.lineTo(-7, -2);
   ctx.closePath();
   ctx.fill();
-  ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(255,255,255,.6)';
   ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(3, -2); ctx.lineTo(0, 8); ctx.closePath(); ctx.fill();
   ctx.restore();

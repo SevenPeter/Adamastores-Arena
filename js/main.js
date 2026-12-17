@@ -6,11 +6,11 @@ import { poll, anyPressed, initMouse } from './input.js';
 import { updateFx } from './fx.js';
 import { updateWorld } from './world.js';
 import { readController } from './fighter.js';
-import { background, drawAmbient } from './render.js';
-import { updateMenus, drawMenus } from './ui.js';
+import { drawAmbient } from './render.js';
+import { updateMenus, drawMenus, drawBackdrop } from './ui.js';
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false }); // o ecrã é sempre opaco: o browser compõe mais depressa
 
 function resize() {
   const scale = Math.min(innerWidth / W, innerHeight / H);
@@ -82,10 +82,23 @@ function render(alpha) {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.drawImage(background, 0, 0);
-  drawAmbient(ctx);
+  drawAmbient(ctx, drawBackdrop(ctx));
   drawMenus(ctx);
   for (const [o, x, y] of moved) { o.x = x; o.y = y; }
+}
+
+// Contador de fps opcional: abre o jogo com ?fps no fim do endereço (ex.: .../index.html?fps)
+const SHOW_FPS = new URLSearchParams(location.search).has('fps');
+const fps = { n: 0, t: performance.now(), value: 0 };
+function drawFps(now) {
+  fps.n++;
+  if (now - fps.t >= 500) { fps.value = Math.round((fps.n * 1000) / (now - fps.t)); fps.n = 0; fps.t = now; }
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.fillRect(6, H - 52, 74, 22);
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = fps.value >= 58 ? '#4ade80' : fps.value >= 45 ? '#fde047' : '#f87171';
+  ctx.fillText(`${fps.value} fps`, 12, H - 36);
 }
 
 let last = performance.now();
@@ -94,12 +107,15 @@ function frame(now) {
   acc += Math.min(200, now - last);
   last = now;
   let ms = stepMs();
+  let steps = 0;
   while (acc >= ms) {
     step();
     acc -= ms;
     ms = stepMs();
+    if (++steps >= 4) { acc = Math.min(acc, ms); break; } // num PC lento não fica a "correr atrás" para sempre
   }
   render(acc / ms);
+  if (SHOW_FPS) drawFps(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
