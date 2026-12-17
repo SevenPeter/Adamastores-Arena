@@ -1,7 +1,7 @@
 // Ponto de entrada: ciclo do jogo a 60 passos lógicos por segundo.
 
 import { G } from './state.js';
-import { W, H } from './config.js';
+import { W, H, GAME_SPEED } from './config.js';
 import { poll, anyPressed, initMouse } from './input.js';
 import { updateFx } from './fx.js';
 import { updateWorld } from './world.js';
@@ -26,11 +26,20 @@ canvas.addEventListener('dblclick', () => {
 });
 initMouse(canvas);
 
+/** Guarda as posições antes de cada passo, para o desenho poder interpolar (movimento suave a 60 fps). */
+function snapshot() {
+  const keep = (o) => { o._px = o.x; o._py = o.y; };
+  for (const f of G.fighters) { keep(f); if (f.pets) f.pets.forEach(keep); }
+  G.projectiles.forEach(keep);
+  G.particles.forEach(keep);
+}
+
 function step() {
   G.tick++;
   poll();
 
   if (G.scene === 'fight') {
+    snapshot();
     if (anyPressed('start') && !G.endTimer) {
       G.paused = !G.paused;
       return; // não deixar a mesma tecla ativar também um botão da pausa
@@ -51,24 +60,45 @@ function step() {
   updateMenus();
 }
 
-function render() {
+/** Durante a luta o jogo anda a GAME_SPEED (30% mais lento); os menus andam a 60 passos/s. */
+const stepMs = () => (G.scene === 'fight' ? 1000 / (60 * GAME_SPEED) : 1000 / 60);
+
+function render(alpha) {
+  // Interpola entre o passo anterior e o atual (os passos são menos que os fotogramas)
+  const moved = [];
+  if (G.scene === 'fight' && !G.paused && alpha < 1) {
+    const lerpPos = (o) => {
+      if (o._px === undefined) return;
+      const dx = o.x - o._px;
+      const dy = o.y - o._py;
+      if (Math.abs(dx) > 120 || Math.abs(dy) > 120 || (!dx && !dy)) return; // teletransportes não se interpolam
+      moved.push([o, o.x, o.y]);
+      o.x = o._px + dx * alpha;
+      o.y = o._py + dy * alpha;
+    };
+    for (const f of G.fighters) { lerpPos(f); if (f.pets) f.pets.forEach(lerpPos); }
+    G.projectiles.forEach(lerpPos);
+    G.particles.forEach(lerpPos);
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.drawImage(background, 0, 0);
   drawMenus(ctx);
+  for (const [o, x, y] of moved) { o.x = x; o.y = y; }
 }
 
-const STEP_MS = 1000 / 60;
 let last = performance.now();
 let acc = 0;
 function frame(now) {
   acc += Math.min(200, now - last);
   last = now;
-  while (acc >= STEP_MS) {
+  let ms = stepMs();
+  while (acc >= ms) {
     step();
-    acc -= STEP_MS;
+    acc -= ms;
+    ms = stepMs();
   }
-  render();
+  render(acc / ms);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

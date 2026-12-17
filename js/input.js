@@ -7,7 +7,7 @@ import { W, H } from './config.js';
 import { ensureAudio } from './audio.js';
 
 export const DEVICES = ['ks', 'p0', 'p1', 'p2', 'p3'];
-export const ACTIONS = ['jump', 'atk', 'sp1', 'sp2', 'ult'];
+export const ACTIONS = ['jump', 'atk', 'sp1', 'sp2', 'ult', 'interact'];
 
 const KEYMAP = {
   left: ['KeyA', 'ArrowLeft'],
@@ -20,6 +20,7 @@ const KEYMAP = {
   sp2: ['KeyL', 'KeyH', 'KeyC'],
   ult: ['KeyU', 'KeyT', 'KeyV'],
   block: ['ShiftLeft', 'ShiftRight', 'KeyR', 'KeyI'],
+  interact: ['KeyM'], // interagir com a arena (Modo sexismo: comer, lavar, casa de banho)
   // menus
   confirm: ['Enter', 'NumpadEnter', 'Space', 'KeyJ', 'KeyF'],
   cancel: ['Escape', 'Backspace'],
@@ -37,16 +38,17 @@ export const CONTROLS_TABLE = [
   ['Especial 2', 'L  (ou H, C)', 'B'],
   ['Ultimate (barra cheia)', 'U  (ou T, V)', 'RB ou RT'],
   ['Defender', 'Shift  (ou R, I)', 'LB ou LT'],
+  ['Interagir com a arena (comer, lavar…)', 'M', 'L3 / R3 (carregar no analógico)'],
   ['Pausa', 'Esc ou P', 'Menu (☰)'],
 ];
 
-export const FIGHT_HINT = 'A/D mover · W/Espaço saltar · J ataque · K especial · L especial 2 · U ultimate · Shift defender · Esc pausa'
+export const FIGHT_HINT = 'A/D mover · W/Espaço saltar · J ataque · K especial · L especial 2 · U ultimate · Shift defender · M interagir · Esc pausa'
   + '      Comando: X ataque · Y especial · B especial 2 · RB ultimate · LB defender';
 
 const EMPTY = {
   x: 0, y: 0, left: false, right: false, up: false, down: false,
   jump: false, atk: false, sp1: false, sp2: false, ult: false, block: false,
-  confirm: false, cancel: false, start: false, secret: false,
+  interact: false, confirm: false, cancel: false, start: false, secret: false,
 };
 export const NO_INPUT = Object.freeze({ ...EMPTY });
 
@@ -127,6 +129,7 @@ function readDevice(dev) {
   s.cancel = btn(1) || btn(8);
   s.start = btn(9);
   s.secret = btn(3);
+  s.interact = btn(10) || btn(11);
   if (s.confirm || s.start) ensureAudio();
   return s;
 }

@@ -6,6 +6,7 @@ import { hurtbox, pendingDamage, has, STATUS_LABELS } from './combat.js';
 import { FIGHT_HINT } from './input.js';
 import { drawPet } from './npc.js';
 import { drawFighter, drawPaper, drawHeart } from './draw-fighter.js';
+import { drawArenaProps, sexismReasons } from './arena.js';
 
 export { drawFighter };
 
@@ -180,6 +181,8 @@ function drawStatus(ctx, f) {
   if (has(f, 'hurricane')) line('🌪️ FURACÃO · IMUNE', '#c4b5fd');
   if (f.fate) line(`${f.fate.icon} ${f.fate.card}`, '#c4b5fd', 12);
   if (f.form === 'wrestler') line('🤼 LUCHADOR', '#93c5fd');
+  const chores = sexismReasons(f);
+  if (chores.length) line(`🧽 −50% DANO: ${chores.join(' + ')}`, (G.tick >> 4) % 2 ? '#fca5a5' : '#f9a8d4', 12);
   if (f.coupleDebuff && !has(f, 'vanish')) { // aviso por cima do namorado
     const l1 = 'Debuff: −75% dano dos homens';
     const l2 = 'AS MULHERES (pensam elas) TÊM SEMPRE RAZÃO';
@@ -262,6 +265,7 @@ function drawProjectile(ctx, p) {
 export function drawArena(ctx) {
   ctx.save();
   if (G.shake > 0.5) ctx.translate(rnd(-G.shake, G.shake), rnd(-G.shake, G.shake));
+  drawArenaProps(ctx);
   G.walls.forEach((w) => drawWall(ctx, w));
   G.fighters.forEach((f) => drawFighter(ctx, f));
   G.projectiles.forEach((p) => drawProjectile(ctx, p));

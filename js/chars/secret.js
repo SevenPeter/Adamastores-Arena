@@ -52,7 +52,7 @@ function confuse(t, frames) {
 }
 
 export const patricia = {
-  id: 'patricia', name: 'Patricia', title: 'Rule Master', color: '#fb7185', secret: true, partner: 'pedro',
+  id: 'patricia', female: true, name: 'Patricia', title: 'Rule Master', color: '#fb7185', secret: true, partner: 'pedro',
   speed: 6.0, accel: 0.28, jump: 13.2, grav: 1, weight: 1, cdMul: 1,
   passive: 'Regras são regras: +15% de dano contra quem está lento.',
   moves: [
@@ -248,7 +248,7 @@ function tarotCard(fate, target) {
 }
 
 export const lara = {
-  id: 'lara', name: 'Lara', title: 'Darkness Incarnate', color: '#8b5cf6', secret: true, partner: 'filipe',
+  id: 'lara', female: true, name: 'Lara', title: 'Darkness Incarnate', color: '#8b5cf6', secret: true, partner: 'filipe',
   speed: 6.0, accel: 0.26, jump: 13.2, grav: 0.95, weight: 0.95, cdMul: 1,
   passive: 'Ocultismo: o incenso dá-lhe +30% de dano e +1 vida/s enquanto estiver perto dele.',
   moves: [
@@ -344,7 +344,7 @@ const INSULTS = ['Esse look não!', 'Nem foste convidado!', 'O bouquet é MEU!',
 const MAID_DRESSES = ['#f9a8d4', '#c4b5fd', '#fda4af', '#a5f3fc', '#fde68a'];
 
 export const diana = {
-  id: 'diana', name: 'Diana', title: 'The Bride', color: '#f9a8d4', secret: true, partner: 'tiago',
+  id: 'diana', female: true, name: 'Diana', title: 'The Bride', color: '#f9a8d4', secret: true, partner: 'tiago',
   speed: 6.1, accel: 0.27, jump: 13, grav: 1, weight: 1.05, cdMul: 1,
   passive: 'Noiva de luta livre: agarra, atira e tem o noivo de prevenção.',
   moves: [
@@ -506,8 +506,8 @@ export const diana = {
 // ====================================================================== DANIELA
 const DANI_LAWS = ['Art. 483.º', 'CC', 'CPP', 'Lei 7/2009', 'Art. 1.º'];
 export const daniela = {
-  id: 'daniela', name: 'Daniela', title: 'The Judge', color: '#fbbf24', secret: true, partner: 'pires',
-  speed: 4.7, accel: 0.22, jump: 11.6, grav: 1.05, weight: 1.35, cdMul: 1,
+  id: 'daniela', female: true, name: 'Daniela', title: 'The Judge', color: '#fbbf24', secret: true, partner: 'pires',
+  speed: 4.7, accel: 0.22, jump: 12.4, grav: 1.05, weight: 1.35, cdMul: 1,
   passive: 'Secretária blindada: leva −30% de dano pela frente. Anda 20% mais devagar.',
   moves: [
     ['X', 'Atirar Leis', 'folhas de lei a curta distância'],
@@ -652,7 +652,7 @@ export const daniela = {
 const REVEALS = ['…a prancha de surf 🏄', '…uma IA 🤖', '…o próprio Mar 🌊', '…segredo de Estado 🤫', '…ainda ninguém sabe!', '…um match do Tinder 📱', '…a mãe dele 😬', '…tu! Sim, TU 🫵'];
 
 export const unknown = {
-  id: 'unknown', name: 'La Mysteria', title: 'Who could it be?', color: '#f472b6', secret: true, partner: 'fabian',
+  id: 'unknown', female: true, name: 'La Mysteria', title: 'Who could it be?', color: '#f472b6', secret: true, partner: 'fabian',
   speed: 6.3, accel: 0.3, jump: 13.4, grav: 1, weight: 0.95, cdMul: 1,
   passive: 'Identidade secreta: o aspeto muda a toda a hora. Ninguém sabe quem é.',
   moves: [

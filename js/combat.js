@@ -68,6 +68,9 @@ function dealtMul(f) {
   let m = 1;
   if (has(f, 'weak')) m *= 0.75;
   if (has(f, 'incense')) m *= 1.3;
+  // Modo sexismo: personagens femininas com loiça/roupa por lavar ou com o período: −50% de dano
+  const A = G.arena;
+  if (A && A.on && f.def.female && (A.dishes > 0 || A.laundry || f.bleeding)) m *= 0.5;
   return m;
 }
 
@@ -208,6 +211,7 @@ export function damage(target, amount, src, dir, kbx, kby, opts = {}) {
   target.dash = null;
   target.act = 0;
   target.onLand = null;
+  target.fx.chore = 0; // levar um golpe interrompe a tarefa (comer, lavar…)
   G.hitboxes = G.hitboxes.filter((h) => !(h.owner === target && h.delay > 0));
 
   const hx = target.x - dir * 10;

@@ -3,7 +3,8 @@
 
 import { G } from './state.js';
 import { NO_INPUT } from './input.js';
-import { opponentOf, isAlive, kitOf } from './combat.js';
+import { opponentOf, isAlive, kitOf, has } from './combat.js';
+import { SPOTS } from './arena.js';
 
 export const CPU_LEVELS = [
   { name: 'Fácil',   think: 22, block: 0.05, dodge: 0.10, special: 0.25, attack: 0.45 },
@@ -14,7 +15,7 @@ export const CPU_LEVELS = [
 /** Devolve um "controlador" igual ao de um jogador humano, mas decidido pelo CPU. */
 export function makeCpuController(level) {
   const L = CPU_LEVELS[level] || CPU_LEVELS[1];
-  const mem = { timer: 30, x: 0, down: false, blockT: 0, press: null };
+  const mem = { timer: 30, x: 0, down: false, blockT: 0, press: null, wantDouble: false };
 
   return (f) => {
     const out = { ...NO_INPUT };
@@ -31,6 +32,9 @@ export function makeCpuController(level) {
       mem.timer = L.think + ((Math.random() * L.think) | 0);
       decide(f, opp, L, mem);
     }
+
+    // Salto duplo no topo do primeiro salto (para chegar à plataforma de cima)
+    if (mem.wantDouble && !f.onGround && f.vy > -1.5 && f.jumps > 0 && !mem.press) { mem.press = 'jump'; mem.wantDouble = false; }
 
     out.x = mem.x;
     out.down = mem.down;
@@ -67,6 +71,10 @@ function decide(f, opp, L, mem) {
     mem.x = 0;
     return;
   }
+
+  // 2b) Modo sexismo: tarefas (WC, roupa, loiça) e ir comer quando tem pouca vida
+  const job = choreTarget(f);
+  if (job && r() < 0.9) { walkTo(f, job.spot, mem, job.act); return; }
 
   // 3) Ultimate
   if (f.ult >= 100 && !f.form && adx < 700) {
@@ -112,4 +120,37 @@ function decide(f, opp, L, mem) {
   // 7) Aproximar (com algum ruído para não parecer um robô)
   mem.x = r() < 0.12 ? -toward : toward;
   if (r() < 0.06 && f.onGround) mem.press = 'jump';
+}
+
+/** Modo sexismo: para onde o CPU deve ir (ou null). */
+function choreTarget(f) {
+  const A = G.arena;
+  if (!A || !A.on || has(f, 'chore')) return null;
+  if (f.bleeding) return { spot: SPOTS.wc, act: 'interact' };
+  if (f.def.female && A.laundry) return { spot: SPOTS.machine, act: 'interact' };
+  if (f.def.female && A.dishes > 0) return { spot: SPOTS.sink, act: 'interact' };
+  if (A.food && f.hp < 55) return { spot: SPOTS.table, act: 'interact' };
+  return null;
+}
+
+/** Anda até um ponto da arena (sobe às plataformas com salto duplo) e carrega no botão. */
+function walkTo(f, spot, mem, act) {
+  const dx = spot.x - f.x;
+  const dy = spot.y - f.y; // negativo = está mais acima
+  const dir = Math.sign(dx) || 1;
+  mem.down = false;
+  if (dy < -40) { // subir
+    if (Math.abs(dx) < 110) {
+      mem.x = dir * 0.4;
+      if (f.onGround) { mem.press = 'jump'; mem.wantDouble = true; }
+    } else mem.x = dir;
+    return;
+  }
+  if (dy > 40) { // descer
+    mem.x = dir;
+    if (f.onPlatform && Math.abs(dx) < 160) { mem.down = true; mem.press = 'jump'; }
+    return;
+  }
+  if (Math.abs(dx) < 36) { mem.x = 0; mem.press = act; return; }
+  mem.x = dir;
 }

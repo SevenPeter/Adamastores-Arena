@@ -176,7 +176,7 @@ export function drawFighter(ctx, f) {
   ctx.strokeStyle = c;
   const anim = f.animT > 0 ? f.anim : null;
   const progress = f.animMax ? 1 - f.animT / f.animMax : 0;
-  const pose = has(f, 'setback') ? f.def.setback.pose : null;
+  const pose = has(f, 'setback') ? f.def.setback.pose : has(f, 'chore') ? f.chorePose : null;
   if (f.def.id === 'filipe') drawBiker(ctx, f, anim, progress, s, c, pose);
   else if (f.def.id === 'daniela') drawDaniela(ctx, f, anim, progress, s, c, pose);
   else drawStickman(ctx, f, anim, progress, s, c, pose);
@@ -308,7 +308,7 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
   else if (anim === 'elbow') { af = 1.9; ab = -2.4; }
   else if (anim === 'crouch') { af = 0.9; ab = -0.2; }
   if (pose === 'talk') { af = 1.2 + Math.sin(G.tick * 0.25) * 0.4; ab = -0.2; }
-  else if (pose === 'phone') { af = 2.75; ab = 0.9; }
+  else if (pose === 'phone' || pose === 'eat') { af = 2.75; ab = 0.9; }
   else if (pose === 'crouch') { af = 0.7 + Math.sin(G.tick * 0.2) * 0.3; ab = 0.3; }
   else if (pose === 'repair') { af = 1.1 + Math.sin(G.tick * 0.5) * 0.6; ab = 0.6; }
   else if (pose === 'still') { af = 0.15; ab = -0.15; }

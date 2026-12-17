@@ -1,6 +1,7 @@
 # Adamastores Arena
 
 Jogo de luta stickman para 1 jogador, contra o CPU ou contra um boneco de treino.
+As lutas andam 30% mais devagar que o normal e os saltos chegam à plataforma de cima (salto duplo).
 Joga-se com o teclado (o comando Xbox também funciona). HTML5 + JavaScript puro, sem dependências nem build.
 
 ## Como jogar (VS Code + Live Server)
@@ -26,6 +27,23 @@ Tudo nos menus funciona com o rato. No ecrã de seleção: `←`/`→` escolhe, 
 No ecrã de seleção há um **Botão secreto** cor-de-rosa (canto superior direito, ou tecla `K`).
 Desbloqueia as 5 personagens secretas: as namoradas. Fica guardado para a próxima vez.
 
+### 🧺 Modo sexismo (opcional)
+
+Liga-se e desliga-se no botão **Modo sexismo** do menu inicial (ou no ecrã de seleção). Fica guardado.
+
+- Na plataforma de cima há uma **mesa com comida** (aleatória, com o nome por cima) e uma **banca com loiça**.
+  À esquerda há uma **máquina de lavar roupa** e à direita uma **casa de banho**. Interage-se com a tecla **M**.
+- Comer cura: Tosta mista sem fiambre, Bolo de manteiga, Brownie (50% de estar batizado: atordoa em vez de curar),
+  Arroz com feijão, Massa com feijão e ketchup (Filipe Special, cura muito mais o Filipe), Laranja sem glúten
+  e Sandes de talos de couve com azeite e sementes. Depois de comer fica loiça por lavar e vem comida nova 8s depois.
+- Os homens não têm contratempos nem o debuff de casal.
+- As personagens femininas levam **−50% de dano provocado** enquanto houver loiça por lavar, roupa por lavar
+  ou enquanto estiverem com o período. De 10 em 10 segundos há 50% de chance de um destes contratempos
+  (substituem os normais):
+  - **Vai lavar a roupa, mulher!**: aparece roupa suja ao lado da máquina; M na máquina para lavar.
+  - **Período**: deixa poças de sangue pela arena até ir à casa de banho (M); aí limpa o sangue todo.
+- O CPU também vai comer, lavar e à casa de banho.
+
 ## Controlos
 
 | Ação | Teclado | Comando Xbox |
@@ -38,6 +56,7 @@ Desbloqueia as 5 personagens secretas: as namoradas. Fica guardado para a próxi
 | Especial 2 | `L` (ou `H`, `C`) | B |
 | Ultimate (barra cheia) | `U` (ou `T`, `V`) | RB / RT |
 | Defender | `Shift` (ou `R`, `I`) | LB / LT |
+| Interagir com a arena (Modo sexismo) | `M` | L3 / R3 |
 | Pausa | `Esc` ou `P` | Menu (☰) |
 
 ## Contratempos
@@ -107,6 +126,7 @@ js/npc.js             figurantes e adereços (noivo, polícia, tubarão, meeple�
 js/draw-fighter.js    desenho dos lutadores
 js/ai.js              o CPU
 js/world.js           começar a luta, projéteis, golpes, muralhas
+js/arena.js           Modo sexismo: mesa, loiça, máquina, casa de banho, contratempos
 js/render.js          arena, estados por cima dos bonecos e HUD
 js/ui.js              menus (título, controlos, seleção, pausa, fim)
 ```

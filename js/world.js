@@ -8,6 +8,7 @@ import { ALL, DUMMY } from './characters.js';
 import { Fighter, updateFighter } from './fighter.js';
 import { makeCpuController, CPU_LEVELS } from './ai.js';
 import { damage, enemiesOf, hurtbox, overlap, circleHitsRect } from './combat.js';
+import { setupArena, updateArena } from './arena.js';
 
 export function startFight() {
   resetWorld();
@@ -24,18 +25,21 @@ export function startFight() {
   banner('LUTEM!', '#fde047', sub, 90);
 
   // Namorado contra a namorada: ele fica com o debuff de casal (−75% de dano contra ela)
+  // (no Modo sexismo os homens não têm este debuff)
   const [a, b] = G.fighters;
-  for (const [her, him] of [[a, b], [b, a]]) {
+  for (const [her, him] of G.setup.sexism ? [] : [[a, b], [b, a]]) {
     if (her.def.partner && her.def.partner === him.def.id) {
       him.coupleDebuff = her;
       banner('DEBUFF DE CASAL 💔', '#f472b6', `${him.def.name}: −75% de dano · AS MULHERES (pensam elas) TÊM SEMPRE RAZÃO`, 170, 52);
     }
   }
+  setupArena();
 }
 
 export function updateWorld() {
   G.fightTime++;
   G.fighters.forEach(updateFighter);
+  updateArena();
   G.walls = G.walls.filter((w) => --w.t > 0);
   updateHitboxes();
   updateProjectiles();

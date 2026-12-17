@@ -1,9 +1,10 @@
 // Lutador: física, movimento, estados e leitura dos botões.
 
 import { G } from './state.js';
-import { W, GROUND, GRAV, PLATFORMS, SPAWN_X, LIVES, rnd } from './config.js';
+import { W, GROUND, GRAV, PLATFORMS, SPAWN_X, LIVES, JUMP_BOOST, rnd } from './config.js';
 import { sfx } from './audio.js';
 import { NO_INPUT, rumble } from './input.js';
+import { interact } from './arena.js';
 import { burst, dust, speedLines, popText, banner } from './fx.js';
 import {
   damage, enemiesOf, hurtbox, overlap, procrastinatedHit, knockOut, has, addFx, speedMul, kitOf, playAnim,
@@ -123,7 +124,7 @@ export function updateFighter(f) {
     return true;
   };
 
-  const busy = has(f, 'setback');
+  const busy = has(f, 'setback') || has(f, 'chore');
   const free = f.hitstun <= 0 && f.stun <= 0 && f.act <= 0 && !busy;
   const noAttacks = has(f, 'polymorph') || has(f, 'hurricane') || has(f, 'vanish') || has(f, 'study');
   f.blocking = free && !!I.block && f.onGround && !noAttacks;
@@ -148,7 +149,7 @@ export function updateFighter(f) {
       f.onGround = false;
       f.y += 2;
     } else if (f.jumps > 0) {
-      f.vy = -f.def.jump;
+      f.vy = -f.def.jump * JUMP_BOOST;
       f.jumps--;
       f.onGround = false;
       if (f.jumps === 1) dust(f.x, f.y, 6); else burst(f.x, f.y - 10, '#e2e8f0', 8, 3, 0);
@@ -156,6 +157,9 @@ export function updateFighter(f) {
     }
   }
   if (!f.onGround && I.down && f.vy > 0 && free) f.vy += 0.5; // queda rápida
+
+  // Interagir com a arena (tecla M: comer, lavar, casa de banho)
+  if (free && !f.blocking && pressed('interact')) interact(f);
 
   // Ataques (um por frame)
   if (free && !f.blocking && !noAttacks) {

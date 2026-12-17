@@ -1,7 +1,7 @@
 // Menus: título, controlos, seleção de personagens, pausa e fim de luta. Só 1 jogador (por agora).
 // Tudo funciona com rato (clicar), teclado (setas/WASD + Enter/Esc) e comando (D-pad + A/B).
 
-import { G, setSecret } from './state.js';
+import { G, setSecret, setSexism } from './state.js';
 import { W, H, SIDE_COLORS, FONT, IMPACT } from './config.js';
 import { sfx } from './audio.js';
 import { mouse, anyPressed, connectedPads, CONTROLS_TABLE } from './input.js';
@@ -13,6 +13,20 @@ import { text, outlined, panel, wrapText, drawFighter, drawArena } from './rende
 
 const ui = { focus: 0, activeSide: 0 };
 const PINK = '#ec4899';
+const SEX_COLOR = '#f59e0b';
+
+function toggleSexism() {
+  setSexism(!G.setup.sexism);
+  sfx(G.setup.sexism ? 'oops' : 'select');
+}
+
+/** Botão ON/OFF do Modo sexismo (está no menu inicial e na seleção). */
+const sexismButton = (x, y, w, h, size, short) => button(x, y, w, h,
+  `${short ? '🧺 Sexismo' : '🧺 Modo sexismo'}: ${G.setup.sexism ? 'ON' : 'OFF'}`, toggleSexism, {
+    size, color: SEX_COLOR, border: G.setup.sexism ? SEX_COLOR : '#475569',
+    fill: G.setup.sexism ? 'rgba(245,158,11,.35)' : 'rgba(15,18,35,.9)', textColor: G.setup.sexism ? '#fde68a' : '#cbd5e1', tag: 'sexism',
+    sub: short ? null : (G.setup.sexism ? 'ligado · M para comer, lavar e WC' : 'desligado · clica para ligar'),
+  });
 
 export function goTo(scene) {
   G.scene = scene;
@@ -77,6 +91,7 @@ function titleButtons() {
     mk(0, '1 Jogador', 'contra o CPU', () => { G.mode = '1p'; goTo('select'); }),
     mk(1, 'Treino', 'experimenta os golpes num boneco', () => { G.mode = 'training'; goTo('select'); }),
     mk(2, 'Controlos', 'teclado e comando', () => goTo('controls')),
+    sexismButton(W - 16 - 300, 14, 300, 58, 18, false),
   ];
 }
 
@@ -110,7 +125,7 @@ function drawTitle(ctx, buttons) {
   }
 
   buttons.forEach((b, i) => drawButton(ctx, b, i === ui.focus));
-  text(ctx, '↑ ↓ ou rato para escolher  ·  Enter (ou J) para entrar  ·  Esc para voltar', W / 2, 640, 15, '#e2e8f0', 'center', '600');
+  text(ctx, '↑ ↓ ou rato para escolher  ·  Enter (ou J) para entrar  ·  Esc para voltar  ·  M na luta = interagir com a arena', W / 2, 640, 15, '#e2e8f0', 'center', '600');
   const pads = connectedPads().length;
   text(ctx, pads ? `🎮 comando detetado: também funciona (A entra, B volta)` : 'Também dá para jogar com um comando Xbox (carrega num botão para o detetar)',
     W / 2, 700, 13, pads ? '#4ade80' : '#94a3b8', 'center', '600');
@@ -133,8 +148,8 @@ function drawControls(ctx, buttons) {
   text(ctx, '⌨️ Teclado', cols[1], 142, 20, '#4da3ff', 'left');
   text(ctx, '🎮 Comando Xbox', cols[2], 142, 18, '#4ade80', 'left');
   CONTROLS_TABLE.forEach(([act, kb, pad], i) => {
-    const y = 186 + i * 42;
-    if (i % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 + 10, y - 27, 980, 40); }
+    const y = 184 + i * 38;
+    if (i % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 + 10, y - 25, 980, 36); }
     text(ctx, act, cols[0], y, 17, '#e2e8f0', 'left', '600');
     text(ctx, kb, cols[1], y, 19, '#fde047', 'left');
     text(ctx, pad, cols[2], y, 16, '#cbd5e1', 'left', '600');
@@ -197,6 +212,7 @@ function selectButtons() {
   const L = layout();
   const list = [];
   list.push(button(16, 14, 130, 40, '◀ Voltar', () => goTo('title'), { size: 16, tag: 'back' }));
+  list.push(sexismButton(156, 14, 196, 40, 15, true));
   list.push(button(W - 16 - 210, 14, 210, 40, L.secret ? '💗 Esconder secretas' : '💗 Botão secreto', toggleSecret, {
     size: 16, color: PINK, fill: L.secret ? 'rgba(236,72,153,.35)' : 'rgba(236,72,153,.85)', border: PINK, textColor: '#fff', tag: 'secret',
   }));
@@ -278,11 +294,11 @@ function drawSelect(ctx, buttons) {
   ctx.fillStyle = 'rgba(3,5,12,.62)';
   ctx.fillRect(0, 0, W, H);
   const title = G.mode === '1p' ? 'ESCOLHE O TEU LUTADOR E O DO CPU' : 'TREINO · ESCOLHE QUEM QUERES EXPERIMENTAR';
-  outlined(ctx, title, W / 2, L.secret ? 46 : 50, L.secret ? 28 : 34, '#fde047', IMPACT, 7);
+  outlined(ctx, title, W / 2 + 20, 46, 28, '#fde047', IMPACT, 7);
   const act = activeSide();
 
   for (const b of buttons) {
-    if (b.tag === 'back' || b.tag === 'secret') drawButton(ctx, b, false);
+    if (b.tag === 'back' || b.tag === 'secret' || b.tag === 'sexism') drawButton(ctx, b, false);
     if (b.card === undefined) continue;
     const i = b.card;
     const d = ALL[i];
