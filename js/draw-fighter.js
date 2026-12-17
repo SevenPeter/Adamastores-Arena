@@ -99,7 +99,7 @@ function drawFlowerCrown(ctx, head) {
   });
 }
 
-// ---------------------------------------------------------------- The Unknown: aspeto aleatório
+// ---------------------------------------------------------------- La Mysteria: aspeto aleatório
 const UNK_COLORS = ['#f472b6', '#f87171', '#fbbf24', '#34d399', '#60a5fa', '#a78bfa', '#fb923c', '#e879f9', '#2dd4bf'];
 const UNK_HAIR = ['long', 'bun', 'short', 'afro', 'pony'];
 const UNK_ACC = ['shades', 'hat', 'earrings', 'bow', 'mask', 'none'];
@@ -222,7 +222,7 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
   if (dark) { ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 10; }
   ctx.strokeStyle = limb;
 
-  const surfing = id === 'fabian' || anim === 'slide'; // Petra Slide da The Unknown também é de prancha
+  const surfing = id === 'fabian' || anim === 'slide'; // Petra Slide da La Mysteria também é de prancha
   if (surfing) {
     if (f.dash) {
       ctx.fillStyle = 'rgba(34,211,238,.75)';

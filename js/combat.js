@@ -27,11 +27,11 @@ export const opponentOf = (f) => G.fighters.find((e) => e !== f);
 //  confusedTalk  → balões "Uh? não entendi essa regra" (Patricia)
 //  polymorph     → transformado em gato (Patricia)
 //  high/hangover → ult do Filipe (imune) e ressaca
-//  hurricane, vanish, dance → imune enquanto dura (Lara, Unknown, Diana)
+//  hurricane, vanish, dance → imune enquanto dura (Lara, La Mysteria, Diana)
 //  arrested      → detido pela polícia (Daniela): +50% dano recebido
 //  incense       → buff do incenso da Lara
 //  study         → Daniela a estudar (queima quem está muito perto e leva −50% de dano)
-//  charmed       → corações (Unknown)
+//  charmed       → corações (La Mysteria)
 //  setback       → contratempo aleatório (3s)
 export const has = (f, k) => (f.fx[k] || 0) > 0;
 export function addFx(f, k, frames) { f.fx[k] = Math.max(f.fx[k] || 0, frames); }

@@ -174,7 +174,7 @@ function drawStatus(ctx, f) {
   for (const k in STATUS_LABELS) {
     if (!has(f, k)) continue;
     const [name, col] = STATUS_LABELS[k];
-    line(`${name} ${(f.fx[k] / 60).toFixed(1)}s`, col);
+    line(k === 'incense' ? name : `${name} ${(f.fx[k] / 60).toFixed(1)}s`, col); // o incenso dura enquanto ela estiver perto
   }
   if (has(f, 'polymorph')) line(`🐱 GATO ${(f.fx.polymorph / 60).toFixed(1)}s`, '#fbcfe8', 13);
   if (has(f, 'hurricane')) line('🌪️ FURACÃO · IMUNE', '#c4b5fd');

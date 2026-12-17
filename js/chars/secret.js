@@ -1,5 +1,5 @@
 // As 5 personagens secretas ("as namoradas"), desbloqueadas com o Botão secreto na seleção:
-// Patricia, Lara, Diana, Daniela e The Unknown. Mesmo formato que chars/main.js.
+// Patricia, Lara, La Mysteria, Daniela e Diana. Mesmo formato que chars/main.js.
 
 import { G } from '../state.js';
 import { W, H, GROUND, FONT, IMPACT, clamp, lerp, rnd, pick } from '../config.js';
@@ -174,12 +174,12 @@ function placeIncense(f) {
   if (f.incense) f.incense.done = true;
   const x = f.x + f.facing * 20;
   const y = f.y;
-  const R = 170;
+  const R = 255; // raio do incenso (era 170, +50%)
   const fx = {
     t: 480, max: 480,
     upd(e) {
       if (f.dead) { e.done = true; return; }
-      if (Math.abs(f.x - x) < R && Math.abs(f.y - y) < 140) addFx(f, 'incense', 2);
+      if (Math.abs(f.x - x) < R && Math.abs(f.y - y) < 210) addFx(f, 'incense', 2);
       if (G.tick % 6 === 0) particle({ x: x + Math.sin(G.tick * 0.07) * 6, y: y - 34, vx: Math.sin(G.tick * 0.05) * 0.5, vy: -rnd(0.6, 1.2), color: 'rgba(196,181,253,.55)', life: 60, size: rnd(4, 8), g: -0.005 });
     },
     draw(ctx, e) {
@@ -252,7 +252,7 @@ export const lara = {
   speed: 6.0, accel: 0.26, jump: 13.2, grav: 0.95, weight: 0.95, cdMul: 1,
   passive: 'Ocultismo: o incenso dá-lhe +30% de dano e +1 vida/s enquanto estiver perto dele.',
   moves: [
-    ['X', 'Cristal Amaldiçoado', 'maldição aleatória (só 1 a cada 2s)'],
+    ['X', 'Cristal Amaldiçoado', 'maldição aleatória (1 por segundo)'],
     ['Y', 'Incenso', 'buff de dano e cura perto do incenso'],
     ['B', 'Furacão de Livros e Morcegos', 'muito rápida e imune, sem dano'],
     ['RB', 'LER A SINA', 'carta de tarot: maldição até o rival cair'],
@@ -279,7 +279,7 @@ export const lara = {
     });
     playAnim(f, 'throw', 14);
     f.act = 10;
-    setCooldown(f, 'atk', 120, true); // só uma pedra a cada 2 segundos
+    setCooldown(f, 'atk', 60, true); // só uma pedra por segundo
     sfx('magic');
   },
   sp1(f) {
@@ -648,11 +648,11 @@ export const daniela = {
   },
 };
 
-// ====================================================================== THE UNKNOWN
+// ====================================================================== LA MYSTERIA (a namorada do Fabian; id interno 'unknown')
 const REVEALS = ['…a prancha de surf 🏄', '…uma IA 🤖', '…o próprio Mar 🌊', '…segredo de Estado 🤫', '…ainda ninguém sabe!', '…um match do Tinder 📱', '…a mãe dele 😬', '…tu! Sim, TU 🫵'];
 
 export const unknown = {
-  id: 'unknown', name: 'The Unknown', title: 'A namorada do Fabian', color: '#f472b6', secret: true, partner: 'fabian',
+  id: 'unknown', name: 'La Mysteria', title: 'Who could it be?', color: '#f472b6', secret: true, partner: 'fabian',
   speed: 6.3, accel: 0.3, jump: 13.4, grav: 1, weight: 0.95, cdMul: 1,
   passive: 'Identidade secreta: o aspeto muda a toda a hora. Ninguém sabe quem é.',
   moves: [
@@ -774,5 +774,5 @@ export const unknown = {
 };
 
 // Pela mesma ordem dos namorados (cada uma fica por baixo do seu no menu):
-// Pedro–Patricia, Filipe–Lara, Fabian–The Unknown, Pires–Daniela, Tiago–Diana
+// Pedro–Patricia, Filipe–Lara, Fabian–La Mysteria, Pires–Daniela, Tiago–Diana
 export const SECRET_CHARACTERS = [patricia, lara, unknown, daniela, diana];
