@@ -52,7 +52,7 @@ function confuse(t, frames) {
 }
 
 export const patricia = {
-  id: 'patricia', name: 'Patricia', title: 'Rule Master', color: '#fb7185', secret: true,
+  id: 'patricia', name: 'Patricia', title: 'Rule Master', color: '#fb7185', secret: true, partner: 'pedro',
   speed: 6.0, accel: 0.28, jump: 13.2, grav: 1, weight: 1, cdMul: 1,
   passive: 'Regras são regras: +15% de dano contra quem está lento.',
   moves: [
@@ -248,7 +248,7 @@ function tarotCard(fate, target) {
 }
 
 export const lara = {
-  id: 'lara', name: 'Lara', title: 'Darkness Incarnate', color: '#8b5cf6', secret: true,
+  id: 'lara', name: 'Lara', title: 'Darkness Incarnate', color: '#8b5cf6', secret: true, partner: 'filipe',
   speed: 6.0, accel: 0.26, jump: 13.2, grav: 0.95, weight: 0.95, cdMul: 1,
   passive: 'Ocultismo: o incenso dá-lhe +30% de dano e +1 vida/s enquanto estiver perto dele.',
   moves: [
@@ -344,7 +344,7 @@ const INSULTS = ['Esse look não!', 'Nem foste convidado!', 'O bouquet é MEU!',
 const MAID_DRESSES = ['#f9a8d4', '#c4b5fd', '#fda4af', '#a5f3fc', '#fde68a'];
 
 export const diana = {
-  id: 'diana', name: 'Diana', title: 'The Bride', color: '#f9a8d4', secret: true,
+  id: 'diana', name: 'Diana', title: 'The Bride', color: '#f9a8d4', secret: true, partner: 'tiago',
   speed: 6.1, accel: 0.27, jump: 13, grav: 1, weight: 1.05, cdMul: 1,
   passive: 'Noiva de luta livre: agarra, atira e tem o noivo de prevenção.',
   moves: [
@@ -504,29 +504,36 @@ export const diana = {
 };
 
 // ====================================================================== DANIELA
+const DANI_LAWS = ['Art. 483.º', 'CC', 'CPP', 'Lei 7/2009', 'Art. 1.º'];
 export const daniela = {
-  id: 'daniela', name: 'Daniela', title: 'The Judge', color: '#fbbf24', secret: true,
+  id: 'daniela', name: 'Daniela', title: 'The Judge', color: '#fbbf24', secret: true, partner: 'pires',
   speed: 4.7, accel: 0.22, jump: 11.6, grav: 1.05, weight: 1.35, cdMul: 1,
   passive: 'Secretária blindada: leva −30% de dano pela frente. Anda 20% mais devagar.',
   moves: [
-    ['X', 'Código Civil', 'pancada com o calhamaço'],
+    ['X', 'Atirar Leis', 'folhas de lei a curta distância'],
     ['Y', 'Muralha de Sebentas', 'parede de livros que trava rivais e projéteis'],
-    ['B', 'Directa de Estudo', 'estuda 1,2s e recupera 15 de vida'],
+    ['B', 'Directa de Estudo', '3s: queima quem está muito perto e leva −50% de dano'],
     ['RB', 'JULGO-TE CULPADO', 'um polícia prende o rival: indefeso e leva +50%'],
   ],
-  ai: { range: 75, sp1: [140, 520], sp2: [320, 2000], healSp2: true },
+  ai: { range: 150, sp1: [140, 520], sp2: [0, 110] },
 
   onHitFx(f, t, x, y) {
     iconBurst(x, y, ['📚', '⚖️'], 2, 18);
     flavor(x, y - 60, ['Art. 483.º!', 'Matéria de exame', 'Isto sai no teste', 'Jurisprudência!', 'Indeferido.'], '#fde68a');
   },
 
-  atk(f) {
-    melee(f, { ox: 10, oy: -76, w: 66, h: 50, delay: 6, dur: 6, dmg: 10, kbx: 9, kby: 5 });
-    slash(f, { ox: 20, oy: -64, r: 44, a0: -2.2, a1: 0.5, width: 10, color: '#fbbf24', dur: 12 });
-    playAnim(f, 'smash', 18);
-    f.act = 14;
-    setCooldown(f, 'atk', 30);
+  atk(f) { // atira folhas de lei, só chegam a curta distância
+    [-0.12, 0.1].forEach((a, i) => {
+      projectile(f, {
+        type: 'paper', label: pick(DANI_LAWS), x: f.x + f.facing * 40, y: f.y - 66 - i * 8,
+        vx: f.facing * Math.cos(a) * 11, vy: Math.sin(a) * 11, r: 13, dmg: 5, kbx: 5, kby: 3, life: 17, spin: 0.3 * f.facing,
+        trail: (p) => { if (Math.random() < 0.4) particle({ x: p.x, y: p.y, vx: 0, vy: 0.4, color: '#fde68a', life: 12, size: 2 }); },
+        onEnd: (p) => { if (!p.hit.size) burst(p.x, p.y, '#f8fafc', 5, 2, 0.1); },
+      });
+    });
+    playAnim(f, 'throw', 14);
+    f.act = 10;
+    setCooldown(f, 'atk', 26);
     sfx('paper');
   },
   sp1(f) {
@@ -541,13 +548,39 @@ export const daniela = {
     sfx('paper');
     sfx('heavy');
   },
-  sp2(f) {
-    addFx(f, 'study', 72);
-    f.act = 72;
-    playAnim(f, 'study', 72);
-    popText(f.x, f.y - 130, 'Directa de estudo 📖', '#fde68a', 18);
+  sp2(f) { // Directa de estudo: 3s a queimar quem está muito perto, com 50% de resistência
+    const R = 88;
+    addFx(f, 'study', 180);
+    popText(f.x, f.y - 130, 'Directa de estudo 📖🔥', '#fde68a', 18);
+    ring(f.x, f.y, '#f97316', R * 2, 20, 5);
+    G.effects.push({
+      t: 180, max: 180,
+      upd(e) {
+        if (f.dead || !has(f, 'study')) { e.done = true; return; }
+        const age = e.max - e.t;
+        if (age % 20 === 10) {
+          for (const t of enemiesOf(f)) {
+            if (Math.abs(t.x - f.x) < R + 18 && Math.abs(t.y - f.y) < 90) damage(t, 3, f, 0, 0, 0, { dot: true });
+          }
+        }
+        if (G.tick % 2 === 0) {
+          const a = Math.random() * Math.PI * 2;
+          particle({ x: f.x + Math.cos(a) * R, y: f.y - 4 + Math.sin(a) * R * 0.22, vx: 0, vy: -rnd(1, 2.4), color: pick(['#f97316', '#fde047', '#ef4444']), life: 22, size: rnd(3, 6), g: -0.02 });
+        }
+      },
+      draw(ctx, e) {
+        ctx.globalAlpha = Math.min(1, e.t / 20) * (0.25 + 0.1 * Math.sin(G.tick * 0.4));
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath(); ctx.ellipse(f.x, f.y, R, R * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = Math.min(1, e.t / 20);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(f.x, f.y, R, R * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
+      },
+    });
     setCooldown(f, 'sp2', 480);
     sfx('paper');
+    sfx('zap');
   },
   ult(f) {
     cutIn(f, 'JULGO-TE CULPADO!', 'Chamem a polícia.');
@@ -619,12 +652,12 @@ export const daniela = {
 const REVEALS = ['…a prancha de surf 🏄', '…uma IA 🤖', '…o próprio Mar 🌊', '…segredo de Estado 🤫', '…ainda ninguém sabe!', '…um match do Tinder 📱', '…a mãe dele 😬', '…tu! Sim, TU 🫵'];
 
 export const unknown = {
-  id: 'unknown', name: 'The Unknown', title: 'A namorada do Fabian', color: '#f472b6', secret: true,
+  id: 'unknown', name: 'The Unknown', title: 'A namorada do Fabian', color: '#f472b6', secret: true, partner: 'fabian',
   speed: 6.3, accel: 0.3, jump: 13.4, grav: 1, weight: 0.95, cdMul: 1,
   passive: 'Identidade secreta: o aspeto muda a toda a hora. Ninguém sabe quem é.',
   moves: [
     ['X', 'Milf Strike!', 'malada com a carteira'],
-    ['Y', 'Petra Slide', 'carrinho rasteiro que atira ao ar'],
+    ['Y', 'Petra Slide', 'desliza numa prancha de surf e atira ao ar'],
     ['B', 'Quem sou eu?', 'desaparece e aparece nas costas do rival'],
     ['RB', 'A REVELAÇÃO', 'finalmente sabemos quem é… ou não'],
   ],
@@ -646,14 +679,17 @@ export const unknown = {
   },
   sp1(f) {
     f.dash = {
-      t: 20, vx: f.facing * 15, dmg: 9, kbx: 6, kby: 12, stun: 20, hit: new Set(),
-      fx: (g) => { if (G.tick % 2 === 0) dust(g.x - g.facing * 10, g.y, 2, 2); },
+      t: 22, vx: f.facing * 15, dmg: 9, kbx: 6, kby: 12, stun: 20, hit: new Set(),
+      fx: (g) => particle({
+        x: g.x - g.facing * rnd(10, 40), y: g.y - rnd(0, 20), vx: -g.facing * rnd(1, 3), vy: -rnd(1, 4),
+        color: Math.random() < 0.5 ? '#22d3ee' : '#e0f2fe', life: 25, size: rnd(2, 5), g: 0.2,
+      }),
     };
-    playAnim(f, 'slide', 20);
-    f.act = 20;
-    popText(f.x, f.y - 120, 'PETRA SLIDE!', '#f472b6', 22);
+    playAnim(f, 'slide', 22);
+    f.act = 22;
+    popText(f.x, f.y - 120, 'PETRA SLIDE! 🏄‍♀️', '#f472b6', 22);
     setCooldown(f, 'sp1', 60);
-    sfx('skid');
+    sfx('splash');
   },
   sp2(f) {
     addFx(f, 'vanish', 40);
@@ -737,4 +773,6 @@ export const unknown = {
   },
 };
 
-export const SECRET_CHARACTERS = [patricia, lara, diana, daniela, unknown];
+// Pela mesma ordem dos namorados (cada uma fica por baixo do seu no menu):
+// Pedro–Patricia, Filipe–Lara, Fabian–The Unknown, Pires–Daniela, Tiago–Diana
+export const SECRET_CHARACTERS = [patricia, lara, unknown, daniela, diana];

@@ -213,7 +213,6 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
 
   // Rotações de corpo inteiro (pirueta, carrinho, cotovelada)
   if (anim === 'spin') ctx.scale(Math.cos(pr * Math.PI * 4) || 0.05, 1);
-  if (anim === 'slide') { ctx.translate(-s * 6, -6); ctx.rotate(-s * 1.15); }
   if (anim === 'elbow' && !f.onGround) { ctx.translate(0, -30); ctx.rotate(s * (f.vy > 0 ? 1.2 : 0.3)); ctx.translate(0, 30); }
 
   // Lara: tudo em preto com brilho violeta
@@ -223,7 +222,8 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
   if (dark) { ctx.shadowColor = '#8b5cf6'; ctx.shadowBlur = 10; }
   ctx.strokeStyle = limb;
 
-  if (id === 'fabian') {
+  const surfing = id === 'fabian' || anim === 'slide'; // Petra Slide da The Unknown também é de prancha
+  if (surfing) {
     if (f.dash) {
       ctx.fillStyle = 'rgba(34,211,238,.75)';
       ctx.beginPath();
@@ -233,9 +233,9 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = id === 'fabian' ? '#fde047' : '#f9a8d4';
     ctx.beginPath(); ctx.ellipse(0, -5, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = c;
+    ctx.fillStyle = id === 'fabian' ? c : '#be185d';
     ctx.fillRect(-40, -6, 80, 2.5);
     if (pose === 'repair') { // dentada do tubarão na prancha
       ctx.fillStyle = '#2a1745';
@@ -257,13 +257,12 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
   // Pernas (ângulos a partir da vertical, positivo = para a frente)
   let a1;
   let a2;
-  if (id === 'fabian') { a1 = 0.45; a2 = -0.45; }
+  if (surfing) { a1 = 0.45; a2 = -0.45; }
   else if (crouch) { a1 = 1.3; a2 = -0.5; }
   else if (!f.onGround) { a1 = 0.8; a2 = -0.25; }
   else if (moving) { a1 = Math.sin(f.walk) * 0.7; a2 = -a1; }
   else { a1 = 0.2; a2 = -0.2; }
   if (f.blocking) { a1 = 0.35; a2 = -0.35; }
-  if (anim === 'slide') { a1 = 0.9; a2 = 0.4; }
 
   // Vestidos por baixo das pernas e do tronco
   const dressCol = id === 'diana' ? '#f8fafc' : dark ? '#140a22' : look ? look.dress : null;
@@ -305,7 +304,7 @@ function drawStickman(ctx, f, anim, pr, s, c, pose) {
   else if (anim === 'paper') { af = 1.35; ab = 1.0; }
   else if (anim === 'grab') { af = pr < 0.4 ? 1.5 : lerp(1.5, 3.4, (pr - 0.4) / 0.6); ab = af - 0.2; }
   else if (anim === 'spin') { af = 1.6; ab = -1.6; }
-  else if (anim === 'slide') { af = 2.6; ab = 2.2; }
+  else if (anim === 'slide') { af = 1.7; ab = -1.5; }
   else if (anim === 'elbow') { af = 1.9; ab = -2.4; }
   else if (anim === 'crouch') { af = 0.9; ab = -0.2; }
   if (pose === 'talk') { af = 1.2 + Math.sin(G.tick * 0.25) * 0.4; ab = -0.2; }
@@ -526,7 +525,7 @@ function drawBiker(ctx, f, anim, pr, s, c, pose) {
 // ====================================================================== Daniela atrás da secretária
 function drawDaniela(ctx, f, anim, pr, s, c, pose) {
   const sleepy = pose === 'sleep';
-  const studying = anim === 'study';
+  const studying = has(f, 'study');
   drawDesk(ctx, s, sleepy);
 
   // Cadeira de escritório com rodinhas
@@ -573,7 +572,8 @@ function drawDaniela(ctx, f, anim, pr, s, c, pose) {
     seg(ctx, sh, el);
     seg(ctx, el, h);
   }
-  if (anim === 'smash' || anim === 'throw') drawBook(ctx, hand[0] + s * 4, hand[1] - 4, s * 0.3, '#b91c1c', 'CC', 1);
+  if (anim === 'smash') drawBook(ctx, hand[0] + s * 4, hand[1] - 4, s * 0.3, '#b91c1c', 'CC', 1);
+  else if (anim === 'throw') drawPaper(ctx, hand[0] + s * 4, hand[1] - 4, s * 0.4, null, 0.8);
   drawHead(ctx, head, c);
   drawHair(ctx, head, s, 'bun', '#3f2a14');
   // óculos de estudante

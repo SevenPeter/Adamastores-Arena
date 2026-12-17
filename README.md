@@ -54,9 +54,9 @@ em que fica parado (e vulnerável):
 | Tiago | os cães fazem cocó e ele tem de apanhar |
 | Patricia | perdeu o meeple amarelo |
 | Lara | um gato preto atravessa-se à frente |
-| Diana | a wedding planner liga por causa da cor dos guardanapos |
-| Daniela | adormece em cima dos livros |
 | The Unknown | o Fabian não pára de mandar mensagens |
+| Daniela | adormece em cima dos livros |
+| Diana | a wedding planner liga por causa da cor dos guardanapos |
 
 ## Personagens
 
@@ -74,9 +74,17 @@ em que fica parado (e vulnerável):
 |---|---|---|
 | **Patricia**, Rule Master | Meeplada · Manual de Regras (lento + "não entendi essa regra") · "Vamos chegar atrasados!" (dash) | Polimorfia: o rival vira gato 3s |
 | **Lara**, Darkness Incarnate | Cristal com maldição aleatória (1 a cada 2s) · Incenso (buff perto dele) · Furacão de livros e morcegos (rápida, imune, sem dano) | Ler a sina: carta de tarot com 1 de 5 maldições até o rival cair |
+| **The Unknown**, a namorada do Fabian | Aspeto muda a toda a hora · Milf Strike! · Petra Slide (numa prancha de surf) · "Quem sou eu?" (aparece nas costas do rival) | A Revelação: rufar de tambores e… ninguém sabe quem é |
+| **Daniela**, The Judge | Atrás da secretária, 20% mais lenta, −30% dano pela frente · Atirar Leis (curta distância) · Muralha de Sebentas · Directa de Estudo (3s: queima quem está muito perto e leva −50% de dano) | JULGO-TE CULPADO: um polícia prende o rival (indefeso, leva +50%) |
 | **Diana**, The Bride | Suplex Nupcial · Dance move! (pirueta com esquiva) · TIAGO!!! (o noivo aparece, bate e vai embora) | Bridesmaids Assemble: 10 damas de honor atacam e insultam |
-| **Daniela**, The Judge | Atrás da secretária, 20% mais lenta, −30% dano pela frente · Código Civil · Muralha de Sebentas · Directa de Estudo (cura) | JULGO-TE CULPADO: um polícia prende o rival (indefeso, leva +50%) |
-| **The Unknown**, a namorada do Fabian | Aspeto muda a toda a hora · Milf Strike! · Petra Slide · "Quem sou eu?" (aparece nas costas do rival) | A Revelação: rufar de tambores e… ninguém sabe quem é |
+
+No menu, cada namorada fica por baixo do namorado: Pedro–Patricia, Filipe–Lara, Fabian–The Unknown,
+Pires–Daniela e Tiago–Diana.
+
+### 💔 Debuff de casal
+
+Quando um namorado luta contra a namorada, ele leva com o debuff
+**"−75% dano dos homens: AS MULHERES (pensam elas) TÊM SEMPRE RAZÃO"**, que aparece por cima da cabeça dele.
 
 ## Estrutura do código
 
@@ -93,7 +101,7 @@ js/combat.js          dano, defesa, estados (lento, imune, gato, detido…), K.O
 js/fighter.js         física, movimento, contratempos e leitura dos botões
 js/characters.js      índice das personagens (base + secretas)
 js/chars/main.js      Pedro, Filipe, Fabian, Pires e Tiago      ← para afinar o equilíbrio
-js/chars/secret.js    Patricia, Lara, Diana, Daniela e The Unknown
+js/chars/secret.js    Patricia, Lara, The Unknown, Daniela e Diana
 js/chars/common.js    ajudas partilhadas (textos, cenas de contratempo)
 js/npc.js             figurantes e adereços (noivo, polícia, tubarão, meeple…)
 js/draw-fighter.js    desenho dos lutadores

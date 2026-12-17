@@ -101,7 +101,6 @@ export function updateFighter(f) {
       if (f.hp <= 0) { knockOut(f, f.fate.by); return; }
     }
   }
-  if (has(f, 'study')) f.hp = Math.min(100, f.hp + 15 / 72);
 
   // Filipe: o dano procrastinado vence (fica congelado enquanto está "zen")
   if (f.pending.length && !has(f, 'high')) {
@@ -126,7 +125,7 @@ export function updateFighter(f) {
 
   const busy = has(f, 'setback');
   const free = f.hitstun <= 0 && f.stun <= 0 && f.act <= 0 && !busy;
-  const noAttacks = has(f, 'polymorph') || has(f, 'hurricane') || has(f, 'vanish');
+  const noAttacks = has(f, 'polymorph') || has(f, 'hurricane') || has(f, 'vanish') || has(f, 'study');
   f.blocking = free && !!I.block && f.onGround && !noAttacks;
   const speed = f.def.speed * speedMul(f);
 

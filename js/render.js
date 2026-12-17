@@ -180,6 +180,21 @@ function drawStatus(ctx, f) {
   if (has(f, 'hurricane')) line('🌪️ FURACÃO · IMUNE', '#c4b5fd');
   if (f.fate) line(`${f.fate.icon} ${f.fate.card}`, '#c4b5fd', 12);
   if (f.form === 'wrestler') line('🤼 LUCHADOR', '#93c5fd');
+  if (f.coupleDebuff && !has(f, 'vanish')) { // aviso por cima do namorado
+    const l1 = 'Debuff: −75% dano dos homens';
+    const l2 = 'AS MULHERES (pensam elas) TÊM SEMPRE RAZÃO';
+    ctx.font = `bold 10px ${FONT}`;
+    const bw = ctx.measureText(l2).width + 18;
+    const bx = Math.max(6, Math.min(W - 6 - bw, f.x - bw / 2));
+    const by = ly - 36;
+    ctx.fillStyle = 'rgba(80,7,36,.88)';
+    ctx.strokeStyle = '#f472b6';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, 34, 7); ctx.fill(); ctx.stroke();
+    text(ctx, `💔 ${l1}`, bx + bw / 2, by + 14, 12, '#fbcfe8');
+    text(ctx, l2, bx + bw / 2, by + 28, 10, '#f9a8d4');
+    ly -= 40;
+  }
   if (has(f, 'charmed')) {
     for (let i = 0; i < 4; i++) {
       const a = G.tick * 0.1 + i * 1.57;

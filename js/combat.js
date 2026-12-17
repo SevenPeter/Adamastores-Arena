@@ -4,7 +4,7 @@ import { G } from './state.js';
 import { clamp, rnd } from './config.js';
 import { sfx } from './audio.js';
 import { rumble } from './input.js';
-import { popText, banner, burst, ring, screenFlash, addShake, impact, iconBurst } from './fx.js';
+import { popText, banner, burst, ring, screenFlash, addShake, impact, iconBurst, particle } from './fx.js';
 
 // ---------------------------------------------------------------- geometria
 export const hurtbox = (f) => ({ x: f.x - 18, y: f.y - 92, w: 36, h: 92 });
@@ -30,7 +30,7 @@ export const opponentOf = (f) => G.fighters.find((e) => e !== f);
 //  hurricane, vanish, dance → imune enquanto dura (Lara, Unknown, Diana)
 //  arrested      → detido pela polícia (Daniela): +50% dano recebido
 //  incense       → buff do incenso da Lara
-//  study         → Daniela a estudar (recupera vida)
+//  study         → Daniela a estudar (queima quem está muito perto e leva −50% de dano)
 //  charmed       → corações (Unknown)
 //  setback       → contratempo aleatório (3s)
 export const has = (f, k) => (f.fx[k] || 0) > 0;
@@ -46,7 +46,7 @@ export const STATUS_LABELS = {
   high: ['🌿 ZEN · IMUNE', '#86efac'],
   incense: ['🕯️ INCENSO', '#c4b5fd'],
   arrested: ['🚔 DETIDO', '#93c5fd'],
-  study: ['📖 A ESTUDAR', '#fde68a'],
+  study: ['📖🔥 A ESTUDAR · −50% DANO', '#fde68a'],
 };
 
 export function isImmune(f) {
@@ -77,6 +77,7 @@ function takenMul(f) {
   if (has(f, 'fragile')) m *= 1.2;
   if (has(f, 'arrested')) m *= 1.5;
   if (f.fate && f.fate.id === 'torre') m *= 1.25;
+  if (has(f, 'study')) m *= 0.5;       // Daniela a estudar: 50% de resistência
   return m;
 }
 
@@ -139,6 +140,9 @@ export function damage(target, amount, src, dir, kbx, kby, opts = {}) {
 
   let d = amount * (src ? dealtMul(src) : 1) * takenMul(target);
 
+  // Namorado contra a namorada: −75% de dano (AS MULHERES, pensam elas, TÊM SEMPRE RAZÃO)
+  if (src && src.coupleDebuff === target) d *= 0.25;
+
   // Pedro: "Pesquisa" — estuda o rival a cada golpe
   if (src && src.def.id === 'pedro' && !opts.isUlt) {
     const stacks = target.research || 0;
@@ -151,6 +155,17 @@ export function damage(target, amount, src, dir, kbx, kby, opts = {}) {
   if (target.def.id === 'daniela' && src && src !== target && Math.sign(src.x - target.x) === target.facing) {
     d *= 0.7;
     if (Math.random() < 0.3) popText(target.x + target.facing * 40, target.y - 70, '📚 a secretária aguentou', '#fde68a', 13);
+  }
+
+  // Dano contínuo (queimadura do estudo da Daniela): sem empurrão, sem atordoar, sem interromper
+  if (opts.dot) {
+    d = Math.max(1, Math.round(d));
+    if (src && src !== target) src.ult = Math.min(100, src.ult + d * 0.5);
+    target.hp -= d;
+    popText(target.x + rnd(-14, 14), target.y - 100, `-${d}🔥`, '#fb923c', 16);
+    for (let i = 0; i < 4; i++) particle({ x: target.x + rnd(-14, 14), y: target.y - rnd(10, 70), vx: rnd(-0.5, 0.5), vy: -rnd(1, 2.5), color: Math.random() < 0.5 ? '#f97316' : '#fde047', life: 20, size: 4 });
+    if (target.hp <= 0) knockOut(target, src);
+    return true;
   }
 
   const blocked = target.blocking && !opts.unblockable;
@@ -193,7 +208,6 @@ export function damage(target, amount, src, dir, kbx, kby, opts = {}) {
   target.dash = null;
   target.act = 0;
   target.onLand = null;
-  target.fx.study = 0;
   G.hitboxes = G.hitboxes.filter((h) => !(h.owner === target && h.delay > 0));
 
   const hx = target.x - dir * 10;

@@ -22,6 +22,15 @@ export function startFight() {
     ? 'Treino livre · o ultimate carrega 3x mais rápido · Esc para sair'
     : `Contra o CPU (${CPU_LEVELS[G.setup.cpuLevel].name}) · 3 vidas cada`;
   banner('LUTEM!', '#fde047', sub, 90);
+
+  // Namorado contra a namorada: ele fica com o debuff de casal (−75% de dano contra ela)
+  const [a, b] = G.fighters;
+  for (const [her, him] of [[a, b], [b, a]]) {
+    if (her.def.partner && her.def.partner === him.def.id) {
+      him.coupleDebuff = her;
+      banner('DEBUFF DE CASAL 💔', '#f472b6', `${him.def.name}: −75% de dano · AS MULHERES (pensam elas) TÊM SEMPRE RAZÃO`, 170, 52);
+    }
+  }
 }
 
 export function updateWorld() {
