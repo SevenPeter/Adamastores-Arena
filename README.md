@@ -47,6 +47,18 @@ Liga-se e desliga-se no botão **Modo sexismo** do menu inicial (ou no ecrã de 
   - **Período**: deixa poças de sangue pela arena até ir à casa de banho (M); aí limpa o sangue todo.
 - O CPU também vai comer, lavar e à casa de banho.
 
+## 📱 Jogar no telemóvel
+
+Abre o link do jogo no browser do telemóvel e roda-o para a horizontal.
+Os controlos táteis ligam-se sozinhos quando o aparelho tem ecrã tátil:
+
+- **Analógico** à esquerda (aparece onde puseres o dedo): mover, ↓ + Saltar para descer da plataforma.
+- **Botões** à direita: A Saltar, X Ataque, Y Especial 1, B Especial 2, RB Ultimate, LB Defender, M Interagir.
+- Nos menus toca-se diretamente nos botões do jogo; a pausa é o botão **II** em cima.
+- No canto de cima há o botão **🎮/📱** para desligar ou ligar os controlos táteis à mão (fica guardado)
+  e o **⛶** para ecrã inteiro. No Android o primeiro toque já põe em ecrã inteiro na horizontal;
+  no iPhone o Safari não deixa, mas dá para usar *Partilhar > Adicionar ao ecrã principal*.
+
 ## Controlos
 
 | Ação | Teclado | Comando Xbox |

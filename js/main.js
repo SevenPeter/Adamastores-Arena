@@ -3,6 +3,7 @@
 import { G } from './state.js';
 import { W, H, GAME_SPEED } from './config.js';
 import { poll, anyPressed, initMouse } from './input.js';
+import { initTouch, syncTouch } from './touch.js';
 import { updateFx } from './fx.js';
 import { updateWorld } from './world.js';
 import { readController } from './fighter.js';
@@ -20,11 +21,13 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-canvas.addEventListener('dblclick', () => {
+canvas.addEventListener('dblclick', (e) => {
+  if (e.pointerType === 'touch' || document.body.classList.contains('touch-on')) return; // no telemóvel há o botão ⛶
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
 });
 initMouse(canvas);
+initTouch();
 
 /** Guarda as posições antes de cada passo, para o desenho poder interpolar (movimento suave a 60 fps). */
 function snapshot() {
@@ -115,6 +118,7 @@ function frame(now) {
     if (++steps >= 4) { acc = Math.min(acc, ms); break; } // num PC lento não fica a "correr atrás" para sempre
   }
   render(acc / ms);
+  syncTouch();
   if (SHOW_FPS) drawFps(now);
   requestAnimationFrame(frame);
 }
