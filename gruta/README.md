@@ -1,0 +1,35 @@
+# Gruta dos Adamastores
+
+Atirador de caverna para 1 jogador, com os Adamastores da arena (Pedro, Filipe, Fabian, Pires e Tiago).
+Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript puro, sem dependências.
+
+**Link (GitHub Pages):** `https://sevenpeter.github.io/adamastores-arena/gruta/`
+
+Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
+
+## Regras
+
+- Estás no fundo de uma gruta: só andas para a esquerda e para a direita, e disparas para cima ou para os lados.
+- Do teto descem voadores, uns mais rápidos, outros mais lentos, com padrões de voo diferentes. Disparam raios
+  para baixo, mas nunca te tocam. Se um raio te acertar, morres. (Um tiro para cima também desfaz um raio.)
+- Das grutas da esquerda e da direita saem rastejantes que correm até ti. Se te tocarem antes de os matares, morres.
+- Um tiro mata qualquer monstro.
+- 3 vidas, vida extra a cada 20 000 pontos, a dificuldade sobe a cada 10 000 pontos.
+
+| Monstro | Pontos |
+|---|---|
+| Trovejante Grande (voador grande) | 115 |
+| Faísca Pequena (voador pequeno) | 165 |
+| Rastejante (sai das grutas laterais) | 200 |
+
+## Controlos
+
+| Ação | Teclado | Comando Xbox | Telemóvel |
+|---|---|---|---|
+| Andar | `A`/`D` ou `←`/`→` | Analógico / D-pad | ◀ ▶ à esquerda |
+| Disparar para cima | `W`, `↑`, `Espaço` (ou `I`, `K`) | Y ou A | ▲ |
+| Disparar à esquerda | `J` (ou `Q`) | X, LB ou LT | ◀ à direita |
+| Disparar à direita | `L` (ou `E`) | B, RB ou RT | ▶ à direita |
+| Pausa | `Esc` ou `P` | Menu (☰) | II |
+
+Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado no browser.
