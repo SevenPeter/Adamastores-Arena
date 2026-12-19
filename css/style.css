@@ -20,3 +20,156 @@ body {
     0 0 120px rgba(236, 120, 40, 0.12);
   /* largura/altura definidas em JS para manter 16:9 */
 }
+
+/* ------------------------------------------------------------------ telemóvel / ecrã tátil */
+html,
+body {
+  touch-action: none;           /* sem scroll nem zoom com os dedos */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#game { touch-action: none; }
+
+.tcorner {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+  z-index: 40; /* por cima do aviso de rodar: dá para desligar os controlos táteis */
+}
+.tsmall {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 224, 71, 0.35);
+  background: rgba(10, 12, 26, 0.6);
+  color: #fde047;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tfs { display: none; }
+body.touch-on .tfs { display: block; }
+/* No PC (rato) o botão do telemóvel fica discreto */
+@media (hover: hover) and (pointer: fine) {
+  /* em baixo, para não tapar os botões do jogo no canto de cima */
+  body:not(.touch-on) .tcorner { opacity: 0.35; top: auto; bottom: 34px; }
+  body:not(.touch-on) .tcorner:hover { opacity: 1; }
+}
+
+.touch-ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  display: none;
+}
+.touch-ui.show { display: block; }
+
+/* metade esquerda de baixo: analógico que aparece onde se toca */
+.tpad {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 42%;
+  height: 62%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tstick {
+  position: absolute;
+  left: calc(max(16px, env(safe-area-inset-left)) + 75px);
+  top: calc(100% - 95px - env(safe-area-inset-bottom));
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.07);
+  opacity: 0.6;
+}
+.tstick.active { opacity: 1; }
+.tknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(253, 224, 71, 0.55);
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.5);
+  transform: translate(-50%, -50%);
+}
+
+/* botões à direita, em leque à volta do botão de saltar */
+.tbtns {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: 250px;
+  height: 230px;
+}
+.tbtn {
+  position: absolute;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  background: rgba(15, 18, 40, 0.5);
+  border: 2px solid var(--c);
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--c) 45%, transparent);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tbtn b { font-size: 20px; line-height: 1; color: var(--c); }
+.tbtn small { font-size: 9px; opacity: 0.85; margin-top: 2px; }
+.tbtn.down { background: color-mix(in srgb, var(--c) 55%, transparent); transform: scale(0.93); }
+.tbtn.down b { color: #fff; }
+
+.b-jump  { --c: #4ade80; right: 0;     bottom: 0;   width: 76px; height: 76px; }
+.b-atk   { --c: #60a5fa; right: 86px;  bottom: 2px; width: 76px; height: 76px; }
+.b-sp1   { --c: #fde047; right: 8px;   bottom: 86px; }
+.b-sp2   { --c: #f87171; right: 82px;  bottom: 84px; }
+.b-ult   { --c: #e879f9; right: 160px; bottom: 60px; }
+.b-block { --c: #cbd5e1; right: 172px; bottom: 0;   width: 58px; height: 58px; }
+.b-int   { --c: #fb923c; right: 40px;  bottom: 160px; width: 50px; height: 50px; }
+.b-int small { font-size: 7px; }
+
+/* ecrãs pequenos (telemóvel na horizontal com pouca altura) */
+@media (max-height: 420px) {
+  .tbtns { transform: scale(0.82); transform-origin: bottom right; }
+  .tstick { transform: scale(0.85); }
+}
+
+/* aviso para rodar o telemóvel */
+.trotate {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(4, 5, 11, 0.92);
+  color: #fde047;
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.trotate div { font-size: 64px; }
+.trotate p { font-size: 18px; max-width: 260px; color: #f1f5f9; }
+@media (orientation: portrait) {
+  body.touch-on .trotate { display: flex; }
+}
