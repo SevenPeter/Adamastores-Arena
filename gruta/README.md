@@ -32,6 +32,7 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 | Faísca Pequena (voador pequeno) | 165 |
 | Medusa Elétrica (dispara na diagonal) | 250 |
 | Rastejante (sai das grutas laterais) | 200 |
+| Gopher Escavador (túnel, depois de aumentar a parada) | 300 |
 
 ## Armas
 
@@ -46,6 +47,19 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 | Tiago | Mísseis Teleguiados | Mais lentos, mas vão atrás do monstro mais perto à frente |
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.
+
+## Aumentar a parada
+
+Depois de limpar o nível 5, o ecrã de escolha mostra também o botão **AUMENTAR A PARADA!** (↓ ou M para lá chegar,
+Enter/A para carregar, ou clicar/tocar). Fica disponível em todas as escolhas seguintes até se carregar nele (uma vez por jogo).
+
+- A câmara afasta-se (cada pixel da arte passa de 4x4 para 3x3) e aparece o túnel por baixo do chão.
+- Cena: o **Gopher Escavador** (cabeça com duas garras) sobe do chão e ruge. Enter/A ou um toque salta a cena.
+- A partir daí **disparas para baixo** com `M`, `↓` (ou `S`), **A** ou ↓ no D-pad do comando, ou ▼ no telemóvel.
+  No comando os botões ficam em losango: Y cima, A baixo, X esquerda, B direita.
+- Os gophers andam no túnel até ficarem por baixo de ti, escavam (a terra salta: é o aviso) e saem com as garras.
+  Se estiveres em cima, morres. Valem 300 pontos.
+- Todos os pontos passam a valer ×1,5.
 
 ## Modificadores
 
@@ -86,6 +100,7 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 | Disparar para cima | `W`, `↑`, `Espaço` (ou `I`, `K`) | Y ou A | ▲ |
 | Disparar à esquerda | `J` (ou `Q`) | X, LB ou LT | ◀ à direita |
 | Disparar à direita | `L` (ou `E`) | B, RB ou RT | ▶ à direita |
+| Disparar para baixo (depois de aumentar a parada) | `M`, `↓` ou `S` | A, ↓ no D-pad ou analógico direito | ▼ |
 | Pausa | `Esc` ou `P` | Menu (☰) | II |
 
 Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado no browser.
