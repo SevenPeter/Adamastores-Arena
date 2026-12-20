@@ -222,12 +222,12 @@
   // Ações: left, right, up (disparar para cima), fl (disparar à esquerda), fr (disparar à direita),
   // ok (confirmar), back, pause.
   const KEYMAP = {
-    left: ['KeyA', 'ArrowLeft'],
-    right: ['KeyD', 'ArrowRight'],
+    left: ['KeyA'], // andar só com A/D; as setas só disparam
+    right: ['KeyD'],
     up: ['KeyW', 'ArrowUp', 'Space', 'KeyI', 'KeyK'],
     down: ['KeyM', 'ArrowDown', 'KeyS'], // disparar para baixo (depois de aumentar a parada)
-    fl: ['KeyJ', 'KeyQ'],
-    fr: ['KeyL', 'KeyE'],
+    fl: ['KeyJ', 'KeyQ', 'ArrowLeft'],
+    fr: ['KeyL', 'KeyE', 'ArrowRight'],
     ok: ['Enter', 'NumpadEnter', 'Space'],
     back: ['Escape', 'Backspace'],
     pause: ['Escape', 'KeyP'],
@@ -2613,7 +2613,7 @@
     // controlos
     const lines = touchOn
       ? ['TELEMÓVEL: ◀ ▶ À ESQUERDA PARA ANDAR · ▲ ◀ ▶ À DIREITA PARA DISPARAR']
-      : ['TECLADO: A/D OU ←/→ ANDA · W, ↑ OU ESPAÇO DISPARA PARA CIMA · J À ESQUERDA · L À DIREITA · ESC PAUSA',
+      : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
     lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
     if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
