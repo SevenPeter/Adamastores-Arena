@@ -12,7 +12,7 @@
   'use strict';
 
   // ==================================================================== constantes
-  const VERSION = '0.15'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.16'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -37,6 +37,7 @@
     medusa: { name: 'Medusa Elétrica', points: 250 },
     runner: { name: 'Rastejante', points: 200 },
     gopher: { name: 'Gopher Escavador', points: 300 },
+    mini: { name: 'Ptero-Cria', points: 60 },
   };
 
   // Os 5 Adamastores da arena (cores iguais às dos lutadores)
@@ -205,6 +206,9 @@
     roar2: [95, 30, 1.3, 'square', 0.12],
     dig: [140, 70, 0.08, 'square', 0.04],
     portal: [300, 1400, 0.22, 'sine', 0.07],
+    screech: [1300, 2600, 0.5, 'sawtooth', 0.07],
+    screech2: [2400, 900, 0.45, 'square', 0.05],
+    egg: [600, 250, 0.12, 'triangle', 0.06],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
@@ -657,6 +661,7 @@
   }
 
   function updateFlyer(f) {
+    if (f.kind === 'mini') { updateMini(f); return; }
     const d = diff();
     const m = monsterMul();
     const sp = f.speed * m;
@@ -823,13 +828,17 @@
 
 
   // ==================================================================== chefe: Rex Laser (fim do nível 10, 20, 30...)
-  // T-Rex com um laser na cabeça. 500 de vida (×2 no nível 20, ...), barra de vida no topo.
+  // T-Rex com um laser na cabeça. 1000 de vida (×2 no nível 20, ...), barra de vida em baixo.
+  // A cada 10% de vida que perde chama monstros normais (2 voadores e 1 rastejante).
   // Anda pelo seu lado da gruta; de vez em quando carrega o laser (linha de mira vermelha) e dispara.
   // Aos 66% e 33% de vida liga os propulsores, voa (invencível) e aterra onde estás: foge para o lado!
   // Extras: entrada com rugido, sombra no chão onde vai aterrar, onda de choque e 2 rastejantes
   // a cada aterragem, fúria abaixo de 33% (laser mais frequente e a varrer), recompensa grande.
-  const BOSS_EVERY = 10;
-  const BOSS_HP = 500;
+  const BOSS_EVERY = 5; // um chefe no fim de cada nível 5, 10, 15...: Ptero Rainha nos ímpares, Rex Laser nos pares
+  const REX_EVERY = 10;
+  const BOSS_HP = 1000; // Rex Laser (×2 no nível 20, ...)
+  const PTERO_HP = 500; // Ptero Rainha (×2 no nível 15, ...)
+  const bossType = (L) => (L % REX_EVERY === 0 ? 'rex' : 'ptero');
   const REX_PAL = { o: '#052e16', g: '#22c55e', b: '#bbf7d0', s: '#a3e635', w: '#f8fafc', k: '#0b0f0a', e: '#ef4444', c: '#e2e8f0', m: '#94a3b8', d: '#475569', l: '#f43f5e' };
   const REX_ROWS = [
     [
@@ -983,29 +992,61 @@
   /** Ponta do laser (lente no canhão da cabeça). */
   const rexLens = (b) => ({ x: b.x + b.dir * (53 - REX_W / 2) * PX, y: b.y - (REX_H / 2 - 2.5) * PX + REX_CY - GROUND });
 
-  function startBoss() {
+  /** Multiplicador do chefe: 1 na primeira vez, 2 na segunda, ... */
+  const bossMul = (type, L) => Math.max(1, Math.round((type === 'rex' ? L : L + 5) / REX_EVERY));
+
+  function startBoss(type = bossType(G.level)) {
     for (const f of G.flyers) killFlyer(f, true);
     for (const r of G.runners) killRunner(r, true);
     for (const g of G.gophers) killGopher(g, true);
     for (const b of G.bolts) cancelBolt(b);
     G.flyers = []; G.runners = []; G.gophers = []; G.bolts = [];
-    const fromRight = G.player.x < W / 2;
-    const hp = BOSS_HP * Math.max(1, Math.round(G.level / BOSS_EVERY));
-    G.boss = {
-      x: fromRight ? W + 160 : -160, y: GROUND, dir: fromRight ? -1 : 1,
-      hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
-      zone: ZONE(fromRight ? W - 330 : 330), goal: fromRight ? W - 330 : 330,
-      laserT: 200, laser: null, jumps: [0.66, 0.33], jump: null, deadT: 0,
-    };
-    G.banner = { text: 'CHEFE: REX LASER', t: 160 };
-    G.shake = 20;
-    sfx('roar'); sfx('roar2');
+    const mul = bossMul(type, G.level);
+    if (type === 'ptero') {
+      const hp = PTERO_HP * mul;
+      G.boss = {
+        type, mul, x: W / 2, y: -120, dir: Math.random() < 0.5 ? -1 : 1,
+        hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
+        row: 0, rowY: PTERO_TOP, stepT: 0, rise: false,
+        eggT: 120, waveT: 60, fleets: [], jumps: [], summons: [], laser: null, jump: null,
+      };
+      G.banner = { text: 'CHEFE: PTERO RAINHA', t: 160 };
+      G.shake = 14;
+      sfx('screech'); sfx('screech2');
+    } else {
+      const fromRight = G.player.x < W / 2;
+      const hp = BOSS_HP * mul;
+      G.boss = {
+        type, mul, x: fromRight ? W + 160 : -160, y: GROUND, dir: fromRight ? -1 : 1,
+        hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
+        zone: ZONE(fromRight ? W - 330 : 330), goal: fromRight ? W - 330 : 330,
+        laserT: 200, laser: null, jumps: [0.66, 0.33], jump: null, deadT: 0,
+        summons: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1], // chama monstros a cada 10% perdidos
+      };
+      G.banner = { text: 'CHEFE: REX LASER', t: 160 };
+      G.shake = 20;
+      sfx('roar'); sfx('roar2');
+    }
     rumble(0.8, 600);
     bossMusic.play();
   }
 
+  /** O Rex chama reforços: 2 voadores normais e 1 rastejante. */
+  function rexSummon(b) {
+    spawnFlyer();
+    spawnFlyer();
+    spawnRunner();
+    popText(b.x, b.y - 200, 'REFORÇOS!', '#fca5a5');
+    sfx('roar2');
+    G.shake = Math.max(G.shake, 8);
+  }
+
   const bossInvulnerable = (b) => b.state !== 'fight' || b.hp <= 0;
-  const bossBox = (b) => ({ x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
+  /** Centro do corpo (para mísseis, torreta, laser e explosões de morte). */
+  const bossCenter = (b) => (b.type === 'ptero' ? { x: b.x, y: b.y } : { x: b.x, y: b.y - 90 });
+  const bossBox = (b) => (b.type === 'ptero'
+    ? { x0: b.x - 88, x1: b.x + 88, y0: b.y - 48, y1: b.y + 44 }
+    : { x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
   const inBoss = (b, x, y, pad = 0) => { const q = bossBox(b); return x >= q.x0 - pad && x <= q.x1 + pad && y >= q.y0 - pad && y <= q.y1 + pad; };
 
   /** Um golpe no chefe. Devolve true se o tiro "gastou" (acertou no corpo). */
@@ -1019,8 +1060,9 @@
     b.hp = Math.max(0, b.hp - dmg);
     b.hitT = 4;
     if (G.tick % 2 === 0) burst(x, y, ['#a3e635', '#ffffff', '#22c55e'], 4, 3);
-    if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; bossMusic.stop(); sfx('roar'); G.shake = 30; return true; }
-    // limiares de vida: 66% e 33% -> salto com propulsores
+    if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; bossMusic.stop(); sfx(b.type === 'ptero' ? 'screech' : 'roar'); G.shake = 30; return true; }
+    // Rex: a cada 10% perdidos chama monstros; aos 66% e 33% salta com os propulsores
+    while (b.summons.length && b.hp <= b.max * b.summons[0]) { b.summons.shift(); rexSummon(b); }
     if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); startJump(b); }
     return true;
   }
@@ -1039,6 +1081,235 @@
     sfx('zap2');
   }
 
+  /** Morte de qualquer chefe: explosões em cadeia, depois a recompensa. */
+  function bossDying(b) {
+    const c = bossCenter(b);
+    const ptero = b.type === 'ptero';
+    if (ptero) { b.y += 0.6; b.x += Math.sin(b.t * 0.3) * 2; } // cai a rodopiar
+    const cols = ptero ? ['#f97316', '#fde047', '#ffffff', '#a78bfa'] : ['#f97316', '#fde047', '#ffffff', '#22c55e'];
+    if (b.t % 6 === 0) {
+      const ex = c.x + rnd(-90, 90);
+      const ey = c.y + rnd(-80, 80) * (ptero ? 0.5 : 1);
+      burst(ex, ey, cols, 18, 6);
+      flashAt(ex, ey, '#f97316', 160, 10);
+      sfx('popBig');
+      G.shake = Math.max(G.shake, 10);
+    }
+    if (b.t === 130) {
+      burst(c.x, c.y, ptero ? ['#a78bfa', '#f97316', '#fde047', '#ffffff'] : ['#22c55e', '#a3e635', '#fde047', '#ffffff'], 90, 12);
+      flashAt(c.x, c.y, '#ffffff', 600, 20);
+      G.flash = 14;
+      G.shake = 40;
+      rumble(1, 700);
+      addScore((ptero ? 6000 : 10000) * b.mul, c.x, c.y - 110);
+      gainLife('CHEFE DERROTADO! +1 VIDA');
+      G.boss = null;
+      G.bossDone = true;
+      G.bossReward = true; // a escolha a seguir é de modificadores grandes
+      startClear();
+    }
+  }
+
+  // ==================================================================== chefe: Ptero Rainha (fim do nível 5, 15, 25...)
+  // Pterodáctilo gigante que marcha em fila pelo céu, como uma frota de naves: vai de um lado ao
+  // outro, desce um degrau em cada parede e acelera à medida que perde vida. 500 de vida (×2 no 15).
+  // Larga ovos-bomba a direito para baixo (3 em leque quando está furiosa, abaixo de 33%) e põe
+  // esquadrões de Ptero-Crias (1 de vida) que também marcham em bloco e disparam para baixo.
+  // Quando chega ao degrau mais baixo grita e volta a subir para o topo.
+  const PTERO_TOP = 150;
+  const PTERO_STEP = 40;
+  const PTERO_ROWS_MAX = 5; // degraus até voltar ao topo (o mais baixo fica bem acima do jogador)
+  const PTERO_PAL = { o: '#1a0b2e', w: '#7c3aed', m: '#a78bfa', s: '#fde68a', b: '#f97316', l: '#fdba74', c: '#ef4444', r: '#fca5a5', y: '#fde047', e: '#22d3ee', k: '#0b0f0a' };
+  const PTERO_ROWS = [
+    [
+      '.o...................ocr',
+      'osooo................ocr',
+      '.ossso...............ocr',
+      '..owwsooooo.........occr',
+      '..owwwssssso........obbb',
+      '...owwwwwsooo......obkbb',
+      '....owwwwwssso.....obebb',
+      '....ommwwwwwwsooo..obbbb',
+      '.....owmmmwwwwssso..oyyy',
+      '......owwwmmwwwwwsooobyy',
+      '.......owwwwmmmwwwssbbyy',
+      '.......owwwwwwwmmmwobbby',
+      '........owwwwwwwwwmmbbly',
+      '.........owwwmmmwwwbbbll',
+      '..........owwwwwmmmbblll',
+      '...........ooowwwwwbblll',
+      '..............ooowwoblll',
+      '.................ooobbll',
+      '...................obbll',
+      '....................obbl',
+      '....................obbb',
+      '...................oboob',
+      '...................oboob',
+      '..................osssob',
+      '...................oooob',
+      '.....................ocb',
+      '......................oc'
+    ],
+    [
+      '.....................ocr',
+      '.....................ocr',
+      '.....................ocr',
+      '....................occr',
+      '....................obbb',
+      '...................obkbb',
+      '...................obebb',
+      '........oo.........obbbb',
+      'oooooooosso.........oyyy',
+      'ssssssssssooooooooooobyy',
+      'owwwwwwwwwssssssssssbbyy',
+      '.owwwwwwwwwwwwwwwwwobbby',
+      '..owwwwwwwwwmmmmmmmmbbly',
+      '...ommmmmmmmwwwwwwwbbbll',
+      '....owwwwwwwwwwwwmmbblll',
+      '.....owwwwwwwwmmmwwbblll',
+      '......owwwwmmmwwwwwoblll',
+      '.......ooooooooooooobbll',
+      '...................obbll',
+      '....................obbl',
+      '....................obbb',
+      '...................oboob',
+      '...................oboob',
+      '..................osssob',
+      '...................oooob',
+      '.....................ocb',
+      '......................oc'
+    ],
+    [
+      '.....................ocr',
+      '.....................ocr',
+      '.....................ocr',
+      '....................occr',
+      '....................obbb',
+      '...................obkbb',
+      '...................obebb',
+      '...................obbbb',
+      '....................oyyy',
+      '..................ooobyy',
+      '................oowsbbyy',
+      '..............oowssobbby',
+      '.........oo.oowsswwmbbly',
+      '........ossowsswwmmbbbll',
+      '.........owsswwmmwwbblll',
+      '.......oosswwmmwwwmbblll',
+      '.....oosswwwmwwwwmwoblll',
+      '...oosswwwmmwwwwmwoobbll',
+      '..osswwwmmwwwwwmoo.obbll',
+      '.oswwwmmwwwwwwmo....obbl',
+      '..ooomwwwwwwomo.....obbb',
+      '.....ooowwoomo.....oboob',
+      '........oo..o......oboob',
+      '..................osssob',
+      '...................oooob',
+      '.....................ocb',
+      '......................oc'
+    ]
+  ];
+  const PTERO_SPR = PTERO_ROWS.map((r) => sprite(r, PTERO_PAL, true));
+  const PTERO_WHITE = PTERO_ROWS.map((r) => sprite(r, tintPal(PTERO_PAL, 1, '', true), true));
+
+  function pteroWave(b, rows) {
+    const cols = 6;
+    const fleet = { cx: b.x, y: clamp(b.y + 70, 200, FLYER_FLOOR - 60), dir: -b.dir, n: 0 };
+    b.fleets.push(fleet);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        fleet.n++;
+        G.flyers.push({
+          kind: 'mini', pattern: 'march', fleet, sx: (i - (cols - 1) / 2) * 62, sy: j * 44,
+          x: b.x + rnd(-20, 20), y: b.y + 20, phase: 'enter', t: 0, ph: 0,
+          shootT: rnd(160, 520), r: 20, hp: 1, maxHp: 1, hitT: 0, speed: 1,
+        });
+      }
+    }
+    burst(b.x, b.y + 30, ['#a78bfa', '#f97316', '#ffffff'], 24, 5);
+    flashAt(b.x, b.y + 30, '#a78bfa', 200, 12);
+    sfx('screech2');
+  }
+
+  /** Esquadrões: cada um anda em bloco, vira e desce um degrau quando bate numa parede. */
+  function updateFleets(b, m) {
+    for (const fl of b.fleets) {
+      const ms = G.flyers.filter((f) => !f.dead && f.fleet === fl);
+      fl.n = ms.length;
+      if (!ms.length) continue;
+      fl.cx += fl.dir * (1 + 0.9 * (1 - b.hp / b.max)) * m;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const f of ms) { lo = Math.min(lo, fl.cx + f.sx); hi = Math.max(hi, fl.cx + f.sx); }
+      if ((lo < 70 && fl.dir < 0) || (hi > W - 70 && fl.dir > 0)) {
+        fl.dir = -fl.dir;
+        const bottom = Math.max(...ms.map((f) => f.sy));
+        fl.y = Math.min(fl.y + 22, FLYER_FLOOR - bottom);
+      }
+    }
+    b.fleets = b.fleets.filter((fl) => fl.n > 0);
+  }
+
+  function updateMini(f) {
+    if (f.hitT > 0) f.hitT--;
+    f.t++;
+    const tx = f.fleet.cx + f.sx;
+    const ty = f.fleet.y + f.sy;
+    if (f.phase === 'enter') { // sai da Rainha e voa até ao seu lugar no bloco
+      f.x += (tx - f.x) * 0.08;
+      f.y += (ty - f.y) * 0.08;
+      if (Math.hypot(tx - f.x, ty - f.y) < 3 || f.t > 90) f.phase = 'fly';
+      return;
+    }
+    f.x = tx;
+    f.y = ty + Math.sin((f.t + f.sx) * 0.12) * 2;
+    if (--f.shootT <= 0 && !G.player.dead) {
+      f.shootT = rnd(360, 720);
+      G.bolts.push({ x: f.x, y: f.y + 12, vx: 0, vy: diff().boltSpeed * 0.9, t: 0, color: '#c4b5fd' });
+      sfx('zap');
+    }
+  }
+
+  function updatePtero(b, enraged) {
+    const m = 1 + G.mon.speed;
+    b.walk += 0.1 + (1 - b.hp / b.max) * 0.08;
+    if (b.state === 'enter') { // desce do céu a gritar
+      b.y += (PTERO_TOP - b.y) * 0.035;
+      if (b.t % 40 === 0) sfx('screech2');
+      if (b.t > 120) { b.state = 'fight'; b.t = 0; b.y = PTERO_TOP; }
+      return;
+    }
+    updateFleets(b, m);
+    // marcha: anda de lado e, em cada parede, vira e desce um degrau (mais depressa com menos vida)
+    const sp = (1.5 + 2.5 * (1 - b.hp / b.max)) * m;
+    b.x += b.dir * sp;
+    if ((b.x > W - 140 && b.dir > 0) || (b.x < 140 && b.dir < 0)) {
+      b.dir = -b.dir;
+      if (b.rise || b.row >= PTERO_ROWS_MAX) { b.rise = true; b.row = 0; sfx('screech'); }
+      else { b.row++; sfx('screech2'); }
+    }
+    const want = PTERO_TOP + b.row * PTERO_STEP;
+    b.y += clamp(want - b.y, b.rise ? -3 : -1.5, 1.5);
+    if (b.rise && Math.abs(want - b.y) < 2) b.rise = false;
+    const bobY = Math.sin(b.walk * 1.4) * 3;
+    b.y += bobY * 0.1;
+    // ovos-bomba a direito para baixo
+    if (--b.eggT <= 0) {
+      const v = diff().boltSpeed * 1.1;
+      const spread = enraged ? [-1.4, 0, 1.4] : [0];
+      for (const vx of spread) G.bolts.push({ x: b.x, y: b.y + 50, vx, vy: v, t: 0, color: '#fb923c' });
+      flashAt(b.x, b.y + 50, '#fb923c', 90, 8);
+      sfx('egg');
+      b.eggT = (enraged ? rnd(55, 85) : rnd(80, 130)) / m;
+    }
+    // esquadrões de crias (no máximo 18 no ecrã)
+    const minis = G.flyers.filter((f) => !f.dead && f.kind === 'mini').length;
+    if (--b.waveT <= 0) {
+      if (minis <= 6) pteroWave(b, b.hp <= b.max * 0.5 ? 2 : 1);
+      b.waveT = (enraged ? 360 : 480) / m;
+    }
+  }
+
   function updateBoss() {
     const b = G.boss;
     if (!b) return;
@@ -1048,36 +1319,14 @@
     if (b.shown < b.max) b.shown = Math.min(b.max, b.shown + b.max / 90); // barra a encher na entrada
     const enraged = b.hp <= b.max * 0.33;
 
+    if (b.state === 'dying') { bossDying(b); return; }
+    if (b.type === 'ptero') { updatePtero(b, enraged); return; }
     if (b.state === 'enter') {
       const dx = b.goal - b.x;
       b.x += Math.sign(dx) * Math.min(Math.abs(dx), 3);
       b.walk += 0.12;
       if (b.t % 22 === 0) { G.shake = Math.max(G.shake, 6); sfx('runner'); }
       if (Math.abs(dx) < 2 && b.t > 100) { b.state = 'fight'; b.t = 0; b.laserT = 90; }
-      return;
-    }
-    if (b.state === 'dying') {
-      if (b.t % 6 === 0) {
-        const ex = b.x + rnd(-100, 100);
-        const ey = b.y - rnd(20, 170);
-        burst(ex, ey, ['#f97316', '#fde047', '#ffffff', '#22c55e'], 18, 6);
-        flashAt(ex, ey, '#f97316', 160, 10);
-        sfx('popBig');
-        G.shake = Math.max(G.shake, 10);
-      }
-      if (b.t === 130) {
-        burst(b.x, b.y - 90, ['#22c55e', '#a3e635', '#fde047', '#ffffff'], 90, 12);
-        flashAt(b.x, b.y - 90, '#ffffff', 600, 20);
-        G.flash = 14;
-        G.shake = 40;
-        rumble(1, 700);
-        addScore(10000 * Math.max(1, Math.round(G.level / BOSS_EVERY)), b.x, b.y - 200);
-        gainLife('CHEFE DERROTADO! +1 VIDA');
-        G.boss = null;
-        G.bossDone = true;
-        G.bossReward = true; // a escolha a seguir é de modificadores grandes
-        startClear();
-      }
       return;
     }
     if (b.state === 'jump') {
@@ -1484,7 +1733,7 @@
   }
 
   // ==================================================================== tiros do jogador
-  const FLYER_COLS = { small: ['#fde047', '#f0abfc', '#fff'], medusa: ['#34d399', '#a7f3d0', '#fff'], big: ['#67e8f9', '#a78bfa', '#fff'] };
+  const FLYER_COLS = { mini: ['#a78bfa', '#f97316', '#fff'], small: ['#fde047', '#f0abfc', '#fff'], medusa: ['#34d399', '#a7f3d0', '#fff'], big: ['#67e8f9', '#a78bfa', '#fff'] };
   const enemyY = (e) => (e.kind === 'runner' ? GROUND - 30 : e.y);
   const allEnemies = () => [...G.flyers, ...G.runners, ...G.gophers];
 
@@ -1501,11 +1750,12 @@
   function killFlyer(f, quiet) {
     f.dead = true;
     const cols = FLYER_COLS[f.kind];
-    burst(f.x, f.y, cols, f.kind === 'small' ? 18 : 28);
-    flashAt(f.x, f.y, cols[0], f.kind === 'small' ? 120 : 170, 10);
+    const tiny = f.kind === 'small' || f.kind === 'mini';
+    burst(f.x, f.y, cols, tiny ? 18 : 28);
+    flashAt(f.x, f.y, cols[0], tiny ? 120 : 170, 10);
     if (quiet) return;
     addScore(MONSTERS[f.kind].points * f.maxHp, f.x, f.y - 30);
-    sfx(f.kind === 'small' ? 'pop' : 'popBig');
+    sfx(tiny ? 'pop' : 'popBig');
     rumble(0.3, 80);
   }
   function killRunner(r, quiet) {
@@ -1583,7 +1833,7 @@
     for (const f of G.flyers) if (!f.dead && f.phase !== 'enter') consider(f.x, f.y, { x: f.x, y: f.y });
     for (const r of G.runners) if (!r.dead) consider(r.x, GROUND - 30, { x: r.x, y: GROUND - 30 });
     for (const g of G.gophers) if (!g.dead) consider(g.x, g.y, { x: g.x, y: g.y });
-    if (G.boss && G.boss.hp > 0) consider(G.boss.x, G.boss.y - 90, { x: G.boss.x, y: G.boss.y - 90 });
+    if (G.boss && G.boss.hp > 0) { const c = bossCenter(G.boss); consider(c.x, c.y, c); }
     return best;
   }
 
@@ -1705,9 +1955,9 @@
       return dx * ux + dy * uy >= -back && Math.abs(dy * ux - dx * uy) <= half;
     };
     const zap = (e) => { bm.hit.add(e); damage(e); };
-    if (G.boss && G.boss.hp > 0 && !bm.hit.has(G.boss)) { // o laser atravessa o T-Rex (1 golpe por raio)
-      const bb = G.boss;
-      if (inBeam(bb.x, bb.y - 90, 100, 95 + pad)) { bm.hit.add(bb); hurtBoss(2, bb.x, bb.y - 90); }
+    if (G.boss && G.boss.hp > 0 && !bm.hit.has(G.boss)) { // o laser atravessa o chefe (1 golpe por raio)
+      const c = bossCenter(G.boss);
+      if (inBeam(c.x, c.y, 100, (G.boss.type === 'ptero' ? 48 : 95) + pad)) { bm.hit.add(G.boss); hurtBoss(2, c.x, c.y); }
     }
     for (const f of G.flyers) if (!f.dead && !bm.hit.has(f) && inBeam(f.x, f.y, f.r, f.r * 0.7 + BEAM_HALF + pad)) zap(f);
     if (Math.abs(uy) < 0.9) for (const r of G.runners) if (!r.dead && !bm.hit.has(r) && inBeam(r.x, GROUND - 40, 30, 30 + pad)) zap(r);
@@ -1736,8 +1986,9 @@
       if (d < bd) { bd = d; best = { x: g.x, y: g.y }; }
     }
     if (G.boss && G.boss.hp > 0) {
-      const d = Math.hypot(G.boss.x - x, G.boss.y - 120 - y);
-      if (d < bd) { bd = d; best = { x: G.boss.x, y: G.boss.y - 120 }; }
+      const c = bossCenter(G.boss);
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < bd) { bd = d; best = c; }
     }
     return best;
   }
@@ -2060,7 +2311,7 @@
 
     // --- nível limpo: festeja e depois escolhe-se um modificador
     if (!clearing && !G.boss && G.clearT <= 0 && G.levelKills >= levelQuota(G.level) && !p.dead) {
-      if (G.level % BOSS_EVERY === 0 && !G.bossDone) startBoss(); // fim do nível 10, 20...: chefe!
+      if (G.level % BOSS_EVERY === 0 && !G.bossDone) startBoss(); // fim do nível 5, 10, 15...: chefe!
       else startClear();
     }
   }
@@ -2092,13 +2343,14 @@
   const hit = (c, b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h;
 
   // ==================================================================== modo de programador
-  const DEV_BOSSES = ['NENHUM', 'REX LASER'];
+  const DEV_BOSSES = ['NENHUM', 'PTERO RAINHA', 'REX LASER'];
   const DEV_ROWS = ['level', 'ante', 'boss', 'play'];
   /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
   function devFix(d) {
     const lo = d.ante ? 5 : 1;
     d.level = clamp(d.level, lo, 20);
-    if (d.boss) d.level = d.level < 15 ? 10 : 20;
+    if (d.boss === 1) d.level = d.level < 10 ? 5 : 15; // Ptero Rainha: nível 5 ou 15
+    if (d.boss === 2) d.level = d.level < 15 ? 10 : 20; // Rex Laser: nível 10 ou 20
   }
   function devStep(d, dir) {
     const r = DEV_ROWS[d.row];
@@ -2388,8 +2640,8 @@
 
   // ==================================================================== pixel art: monstros
   // Arte dos voadores guardada para se poder tingir conforme a vida (ver HP_TINT).
-  const ART = { big: [], small: [], medusa: [], gopher: [] };
-  const ART_KEEP = { big: 'ky', small: 'k', medusa: 'kw', gopher: 'krwc' }; // olhos e escuros não mudam de cor
+  const ART = { big: [], small: [], medusa: [], gopher: [], mini: [] };
+  const ART_KEEP = { big: 'ky', small: 'k', medusa: 'kw', gopher: 'krwc', mini: 'ek' }; // olhos e escuros não mudam de cor
   function art(kind, rows, pal, mirror) {
     ART[kind].push({ rows, pal, mirror });
     return sprite(rows, pal, mirror);
@@ -2475,6 +2727,26 @@
       '......',
     ], SPARK_PAL, true),
   ];
+  // Ptero-Cria (as crias da Ptero Rainha): pequena, de frente, asas para cima e para baixo
+  const MINI_PAL = { w: '#7c3aed', m: '#a78bfa', b: '#f97316', c: '#ef4444', e: '#22d3ee', y: '#fde047', k: DARK };
+  const MINI = [
+    art('mini', [
+      'm......',
+      'mm...cc',
+      '.mmmbeb',
+      '..wwbbb',
+      '....bby',
+      '......y',
+    ], MINI_PAL, true),
+    art('mini', [
+      '.......',
+      '.....cc',
+      '....beb',
+      '.wwmbbb',
+      'mmw.bby',
+      'm.....y',
+    ], MINI_PAL, true),
+  ];
   const MEDUSA_PAL = { g: '#34d399', l: '#a7f3d0', k: '#06231b', w: '#ecfeff', t: '#2dd4bf' };
   const MEDUSA_TOP = [
     '....ggg',
@@ -2533,6 +2805,7 @@
     const plain = hp <= 1 && !white;
     if (f.kind === 'big') { const i = (frameT >> 3) & 1; drawSpr(plain ? BAT[i] : flyerSpr('big', i, hp, white), f.x, f.y); }
     else if (f.kind === 'small') { const i = (frameT >> 2) & 1; drawSpr(plain ? SPARK[i] : flyerSpr('small', i, hp, white), f.x, f.y); }
+    else if (f.kind === 'mini') { const i = ((frameT + (f.sx | 0)) >> 3) & 1; drawSpr(plain ? MINI[i] : flyerSpr('mini', i, hp, white), f.x, f.y); }
     else {
       const i = (frameT >> 4) & 1;
       drawSpr(plain ? MEDUSA[i] : flyerSpr('medusa', i, hp, white), f.x, f.y);
@@ -2988,7 +3261,17 @@
     }
   }
 
+  function drawPtero(b) {
+    const fr = [0, 1, 2, 1][Math.floor(b.walk * 1.4) & 3];
+    const white = b.hitT > 0 && (b.hitT & 2);
+    if (b.state === 'dying' && (b.t >> 2) & 1) ctx.globalAlpha = 0.6;
+    if (b.state === 'enter') ctx.globalAlpha = 0.5 + 0.5 * ((b.t >> 2) & 1); // a piscar: ainda não leva dano
+    drawSpr((white ? PTERO_WHITE : PTERO_SPR)[fr], b.x, b.y);
+    ctx.globalAlpha = 1;
+  }
+
   function drawBoss(b) {
+    if (b.type === 'ptero') { drawPtero(b); return; }
     // sombra onde vai aterrar
     if (b.jump) {
       const k = b.jump.phase === 'fly' ? clamp(b.jump.t / 80, 0, 1) : 0;
@@ -3277,19 +3560,24 @@
     const bx = 240;
     const bw = W - 480;
     const by = H - 26; // em baixo, para não tapar as etiquetas do topo
-    text(`REX LASER${b.max > BOSS_HP ? ' ×' + b.max / BOSS_HP : ''}`, bx, by - 24, 3, '#a3e635', 'left');
+    const ptero = b.type === 'ptero';
+    text(`${ptero ? 'PTERO RAINHA' : 'REX LASER'}${b.mul > 1 ? ' ×' + b.mul : ''}`, bx, by - 24, 3, ptero ? '#c4b5fd' : '#a3e635', 'left');
     ctx.fillStyle = '#0b0f0a';
     ctx.fillRect(bx - PX, by - PX, bw + 2 * PX, 5 * PX);
-    ctx.fillStyle = '#14532d';
+    ctx.fillStyle = ptero ? '#2e1065' : '#14532d';
     ctx.fillRect(bx, by, bw, 3 * PX);
     const k = Math.min(b.hp, b.shown) / b.max;
-    ctx.fillStyle = b.hp <= b.max * 0.33 ? ((G.tick >> 3) & 1 ? '#ef4444' : '#f97316') : '#22c55e';
+    ctx.fillStyle = b.hp <= b.max * 0.33 ? ((G.tick >> 3) & 1 ? '#ef4444' : '#f97316') : ptero ? '#8b5cf6' : '#22c55e';
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, 3 * PX);
-    ctx.fillStyle = '#bbf7d0';
+    ctx.fillStyle = ptero ? '#ddd6fe' : '#bbf7d0';
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, PX);
-    ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
-    for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
-    if (b.state === 'jump') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
+    if (!ptero) {
+      ctx.fillStyle = '#7f1d1d'; // marcas dos reforços (a cada 10%)
+      for (let i = 1; i < 10; i++) ctx.fillRect(bx + Math.round((bw * i) / 10 / PX) * PX, by + 2 * PX, PX, PX);
+      ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
+      for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
+    }
+    if (b.state === 'jump' || b.state === 'enter') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
     else text(`${Math.ceil(b.hp)}/${b.max}`, bx + bw, by - 20, 2, '#bbf7d0', 'right');
   }
 
