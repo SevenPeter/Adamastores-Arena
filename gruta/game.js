@@ -201,6 +201,7 @@
     roar: [170, 38, 1.3, 'sawtooth', 0.2],
     roar2: [95, 30, 1.3, 'square', 0.12],
     dig: [140, 70, 0.08, 'square', 0.04],
+    portal: [300, 1400, 0.22, 'sine', 0.07],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
@@ -464,6 +465,7 @@
       texts: [],
       flashes: [],
       explosions: [],
+      portals: [],
       rings: [],
       deathT: 0,
       flyerT: 60,
@@ -570,6 +572,17 @@
     sfx('zap');
   }
 
+  /** Portal à saída (a fechar) e à chegada (a abrir), roxo e ciano. */
+  function openPortal(x0, y0, x1, y1, r) {
+    G.portals.push({ x: x0, y: y0, r: r + 10, t: 26, max: 26, open: false });
+    G.portals.push({ x: x1, y: y1, r: r + 10, t: 26, max: 26, open: true });
+    burst(x0, y0, ['#c084fc', '#22d3ee', '#ffffff'], 10, 3);
+    burst(x1, y1, ['#c084fc', '#22d3ee', '#ffffff'], 14, 4);
+    flashAt(x1, y1, '#a78bfa', 140, 10);
+    sfx('portal');
+    G.portalCount = (G.portalCount || 0) + 1;
+  }
+
   function updateFlyer(f) {
     const d = diff();
     const m = monsterMul();
@@ -583,6 +596,8 @@
       if (f.y >= f.cruise) { f.phase = 'fly'; f.baseY = f.cruise; f.baseX = f.x; }
       return;
     }
+    const ox = f.x;
+    const oy = f.y;
     switch (f.pattern) {
       case 'weave': // onda larga
         f.x += f.vx * 0.8 * m;
@@ -628,6 +643,13 @@
     if (f.x < 70) { f.x = 70; f.vx = Math.abs(f.vx); }
     if (f.x > W - 70) { f.x = W - 70; f.vx = -Math.abs(f.vx); }
     f.y = Math.min(f.y, FLYER_FLOOR);
+
+    // "Teletransporte": os padrões calculam o y a partir do baseY e da fase (f.ph), que já vem
+    // a contar desde que o voador nasceu. Quando passa de 'enter' para 'fly' (e, no swoop, a meio
+    // de um mergulho) o y salta de repente dezenas ou centenas de pixels. Fica como feature:
+    // qualquer salto muito maior do que o voador consegue andar num passo abre um portal.
+    const jump = Math.hypot(f.x - ox, f.y - oy);
+    if (jump > Math.max(28, 9 * sp)) openPortal(ox, oy, f.x, f.y, f.r);
 
     // Disparo para baixo
     if (--f.shootT <= 0 && !G.player.dead) {
@@ -1461,6 +1483,8 @@
     for (const t of G.texts) { t.t--; t.y -= 0.7; }
     for (const f of G.flashes) f.t--;
     for (const r of G.rings) r.t--;
+    for (const q of G.portals) q.t--;
+    G.portals = G.portals.filter((q) => q.t > 0);
     G.rings = G.rings.filter((r) => r.t > 0);
     G.parts = G.parts.filter((q) => q.life > 0);
     G.texts = G.texts.filter((t) => t.t > 0);
@@ -2316,6 +2340,28 @@
     }
   }
 
+  /** Portal: elipse de pixels a rodar (abre à chegada, fecha à saída). */
+  function drawPortal(q) {
+    const k = q.t / q.max; // 1 -> 0
+    const grow = q.open ? Math.min(1, (1 - k) * 4) * (k < 0.3 ? k / 0.3 : 1) : k;
+    const rx = (q.r * grow) / PX;
+    const ry = rx * 1.35;
+    if (rx < 1) return;
+    const n = Math.max(10, Math.round(rx * 4));
+    const gx = snap(q.x);
+    const gy = snap(q.y);
+    ctx.fillStyle = '#1e0b3a';
+    for (let y = -Math.floor(ry) + 1; y < ry - 1; y++) {
+      const w = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (y / ry) ** 2))) - 1;
+      if (w > 0) ctx.fillRect((gx - w) * PX, (gy + y) * PX, (2 * w + 1) * PX, PX);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + G.tick * 0.25;
+      ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 2 ? '#c084fc' : '#22d3ee';
+      dot(gx + Math.round(Math.cos(a) * rx), gy + Math.round(Math.sin(a) * ry));
+    }
+  }
+
   /** Anel de pixels a crescer (explosões). */
   function drawRing(r) {
     const k = 1 - r.t / r.max;
@@ -2373,6 +2419,7 @@
       glow(f.x, f.y, '#ffffff', f.size * 0.3 * k, 0.6 * k);
     }
     for (const r of G.rings) glow(r.x, r.y, r.color, r.r * 3, 0.5 * (r.t / r.max));
+    for (const q of G.portals) glow(q.x, q.y, '#a78bfa', q.r * 4, 0.45 * (q.t / q.max));
     if (G.fountain) glow(G.fountain.x, GROUND - 30, '#38bdf8', 150, 0.35 + 0.1 * Math.sin(G.tick * 0.2));
     if (hasBig('orbit') && !G.player.dead) for (let i = 0; i < 3; i++) { const o = orbPos(i); glow(o.x, o.y, '#2dd4bf', 64, 0.55); }
     if (G.player.star > 0 && !G.player.dead) glow(G.player.x, GROUND - 50, '#fde047', 170, 0.3 + 0.15 * Math.sin(G.tick * 0.4));
@@ -2416,6 +2463,7 @@
       drawPips(r.x, GROUND - 64, r);
       ctx.globalAlpha = 1;
     }
+    G.portals.forEach(drawPortal);
     for (const f of G.flyers) { drawFlyer(f); drawPips(f.x, f.y - f.r - 6, f); }
     G.bolts.forEach(drawBolt);
     G.shots.forEach(drawShot);

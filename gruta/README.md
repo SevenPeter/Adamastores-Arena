@@ -24,6 +24,7 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 - A partir do **nível 6** alguns monstros nascem com **2 de vida** (a partir do 11 podem ter 3, do 16 podem ter 4...).
   Quanto mais vida, menos néon: vermelho quente → carmim → vinho → ferro. Cada tiro tira 1 de vida e o monstro
   volta um passo para a cor néon original. Os pontinhos por cima mostram a vida que falta. Valem mais pontos.
+- Às vezes um voador **teletransporta-se**: fecha-se um portal onde estava e abre-se outro onde aparece.
 - Os monstros ficam 1% mais rápidos a cada 20 segundos de jogo (aparece no topo: VELOCIDADE +N%).
 
 | Monstro | Pontos |
