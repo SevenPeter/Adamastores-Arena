@@ -35,8 +35,8 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 |---|---|---|
 | Pedro | Pistola de Raios | Normal: um tiro rápido de cada vez |
 | Filipe | Caçadeira | 5 balas em arco, mas dispara mais devagar |
-| Fabian | Bumerangue | Voa muito rápido, atravessa monstros e volta à mão; dispara mais devagar (máx. 2 no ar) |
-| Pires | Laser da Justiça | Raio instantâneo que mata tudo na coluna (para cima) ou na linha (para o lado); recarrega devagar |
+| Fabian | Bumerangue | Voa muito rápido até ao teto (ou à parede), atravessa monstros e volta à mão; dispara mais devagar (máx. 2 no ar) |
+| Pires | Laser da Justiça | Raios instantâneos e largos, a direito e na diagonal (para cima: 3 raios em leque; para o lado: a direito e na diagonal para cima), que matam tudo até ao fim da gruta; recarrega devagar |
 | Tiago | Mísseis Teleguiados | Mais lentos, mas vão atrás do monstro mais perto à frente |
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.

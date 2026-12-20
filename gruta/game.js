@@ -46,11 +46,13 @@
   const WEAPONS = {
     blaster: { name: 'Pistola de Raios', desc: 'Normal: um tiro rápido de cada vez', cool: 13, len: 5 },
     shotgun: { name: 'Caçadeira', desc: '5 balas em arco, mas dispara mais devagar', cool: 36, len: 7 },
-    boomerang: { name: 'Bumerangue', desc: 'Voa rápido, atravessa monstros e volta à mão. Dispara mais devagar', cool: 30, len: 2, max: 2 },
-    laser: { name: 'Laser da Justiça', desc: 'Raio que atravessa tudo numa linha até ao fim da gruta', cool: 34, len: 5 },
+    boomerang: { name: 'Bumerangue', desc: 'Voa muito rápido até ao fim da gruta, atravessa monstros e volta à mão', cool: 30, len: 2, max: 2 },
+    laser: { name: 'Laser da Justiça', desc: 'Raios a direito e na diagonal que atravessam tudo até ao fim da gruta', cool: 34, len: 5 },
     missile: { name: 'Mísseis Teleguiados', desc: 'Lentos, mas vão atrás do monstro mais perto', cool: 24, len: 6 },
   };
   const weaponOf = (hero) => WEAPONS[hero.weapon];
+  const BOOM_SPEED = 28; // bumerangue: px por passo (antes 21, a travar)
+  const BEAM_HALF = 7.5; // laser: meia largura extra de acerto (antes 6, +25%)
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -543,17 +545,19 @@
         sfx('shotgun');
         rumble(0.25, 60);
         break;
-      case 'boomerang': // sai muito rápido, trava, e volta à mão; atravessa monstros
-        G.shots.push({ type: 'boom', x: m.x, y: m.y, vx: ux * 21, vy: uy * 21, back: false, spin: 0, hit: new Set(), t: 0 });
+      case 'boomerang': // voa muito rápido até ao fim da gruta e volta à mão; atravessa monstros
+        G.shots.push({ type: 'boom', x: m.x, y: m.y, vx: ux * BOOM_SPEED, vy: uy * BOOM_SPEED, back: false, spin: 0, hit: new Set(), t: 0 });
         flash = 80;
         sfx('boom');
         break;
-      case 'laser': // raio instantâneo de uma ponta à outra
-        G.beams.push({ up: dir === 'up', x: m.x, y: m.y, s: Math.sign(ux) || 1, t: 12, max: 12 });
+      case 'laser': { // raios instantâneos de uma ponta à outra: a direito e na diagonal
+        const angles = dir === 'up' ? [m.a, -Math.PI * 0.75, -Math.PI * 0.25] : [m.a, ux > 0 ? -Math.PI * 0.25 : -Math.PI * 0.75];
+        for (const a of angles) G.beams.push({ a, x: m.x, y: m.y, t: 12, max: 12 });
         flash = 160;
         sfx('laser');
         rumble(0.2, 80);
         break;
+      }
       case 'missile': // míssil teleguiado
         G.shots.push({ type: 'missile', x: m.x, y: m.y, a: m.a, v: 5, life: 130, front: [ux, uy] });
         sfx('missile');
@@ -643,11 +647,8 @@
     if (sh.type === 'boom') {
       sh.t++;
       sh.spin += 0.45;
-      if (!sh.back) { // trava até parar e depois volta
-        const v = Math.hypot(sh.vx, sh.vy);
-        const nv = Math.max(0, v - 0.6);
-        if (nv <= 0.5) sh.back = true;
-        else { sh.vx *= nv / v; sh.vy *= nv / v; }
+      if (!sh.back) { // vai a direito até ao teto ou à parede e depois volta
+        if (sh.y <= 64 || sh.x <= 28 || sh.x >= W - 28) { sh.back = true; sh.vx *= 0.25; sh.vy *= 0.25; }
       } else {
         if (p.dead) { sh.dead = true; return; }
         const hx = p.x + p.facing * 6 * PX;
@@ -655,7 +656,7 @@
         const dx = hx - sh.x;
         const dy = hy - sh.y;
         const d = Math.hypot(dx, dy) || 1;
-        const sp = Math.min(22, Math.hypot(sh.vx, sh.vy) + 0.9);
+        const sp = Math.min(BOOM_SPEED + 2, Math.hypot(sh.vx, sh.vy) + 2.2);
         sh.vx = (dx / d) * sp;
         sh.vy = (dy / d) * sp;
         if (d < 26) { sh.dead = true; sfx('catch'); return; } // apanhado!
@@ -709,12 +710,19 @@
     }
   }
 
-  /** Laser: mata tudo na coluna (para cima) ou na linha (para o lado). */
+  /** Laser: mata tudo ao longo do raio (a direito ou na diagonal). */
   function beamHits(bm) {
-    const inBeam = (x, y, half) => (bm.up ? Math.abs(x - bm.x) <= half && y <= bm.y : (x - bm.x) * bm.s >= -half && Math.abs(y - bm.y) <= half);
-    for (const f of G.flyers) if (!f.dead && inBeam(f.x, f.y, f.r * 0.7 + 6)) killFlyer(f);
-    for (const r of G.runners) if (!r.dead && (bm.up ? false : (r.x - bm.x) * bm.s >= -30)) killRunner(r);
-    for (const b of G.bolts) if (!b.dead && inBeam(b.x, b.y, 12)) cancelBolt(b);
+    const ux = Math.cos(bm.a);
+    const uy = Math.sin(bm.a);
+    // t = distância ao longo do raio; perp = distância ao raio
+    const inBeam = (x, y, back, half) => {
+      const dx = x - bm.x;
+      const dy = y - bm.y;
+      return dx * ux + dy * uy >= -back && Math.abs(dy * ux - dx * uy) <= half;
+    };
+    for (const f of G.flyers) if (!f.dead && inBeam(f.x, f.y, f.r, f.r * 0.7 + BEAM_HALF)) killFlyer(f);
+    if (Math.abs(uy) < 0.9) for (const r of G.runners) if (!r.dead && inBeam(r.x, GROUND - 40, 30, 30)) killRunner(r);
+    for (const b of G.bolts) if (!b.dead && inBeam(b.x, b.y, 12, BEAM_HALF * 2)) cancelBolt(b);
   }
 
   // ==================================================================== passo de jogo
@@ -925,6 +933,28 @@
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
     glowCache.set(color, c);
+    return c;
+  }
+  /** Brilho comprido (para os raios laser): gradiente só na largura. */
+  const lineGlowCache = new Map();
+  function lineGlowTex(color) {
+    let c = lineGlowCache.get(color);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 64;
+    const g = c.getContext('2d');
+    const n = parseInt(color.slice(1), 16);
+    const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+    const gr = g.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, `rgba(${rgb},0)`);
+    gr.addColorStop(0.3, `rgba(${rgb},.25)`);
+    gr.addColorStop(0.5, `rgba(${rgb},.8)`);
+    gr.addColorStop(0.7, `rgba(${rgb},.25)`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 4, 64);
+    lineGlowCache.set(color, c);
     return c;
   }
   function glow(x, y, color, size, alpha) {
@@ -1434,25 +1464,30 @@
     ctx.fillStyle = '#ffffff'; at(0); at(1); at(2);
   }
 
-  /** Laser: coluna (para cima) ou linha (para o lado) de pixels, a ficar mais fina. */
+  /** Laser: raio de pixels (a direito ou em escada na diagonal), a ficar mais fino. */
   function drawBeam(bm) {
     const k = bm.t / bm.max;
+    const ux = Math.cos(bm.a);
+    const uy = Math.sin(bm.a);
+    const diag = Math.abs(ux) > 0.3 && Math.abs(uy) > 0.3;
+    // largura em pixels da arte (25% mais largo que o raio antigo); na diagonal o pincel é menor
+    // porque um quadrado arrastado na diagonal fica √2 mais largo
+    const outer = k > 0.55 ? (diag ? 4 : 6) : (diag ? 3 : 4);
+    const inner = k > 0.55 ? (diag ? 3 : 4) : (diag ? 1 : 2);
+    const m = Math.max(Math.abs(ux), Math.abs(uy));
+    const sx = ux / m;
+    const sy = uy / m;
     const gx = snap(bm.x);
     const gy = snap(bm.y);
-    const c = HEROES[G.hero].color;
-    const half = k > 0.55 ? 1 : 0;
-    if (bm.up) {
-      ctx.fillStyle = c;
-      ctx.fillRect((gx - half - 1) * PX, 0, (2 * half + 3) * PX, gy * PX);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect((gx - half) * PX, 0, (2 * half + 1) * PX, gy * PX);
-    } else {
-      const x0 = bm.s > 0 ? gx * PX : 0;
-      const w = bm.s > 0 ? W - gx * PX : gx * PX;
-      ctx.fillStyle = c;
-      ctx.fillRect(x0, (gy - half - 1) * PX, w, (2 * half + 3) * PX);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x0, (gy - half) * PX, w, (2 * half + 1) * PX);
+    for (const [size, col] of [[outer, HEROES[G.hero].color], [inner, '#ffffff']]) {
+      ctx.fillStyle = col;
+      const o = size >> 1;
+      for (let i = 0; i < 400; i++) {
+        const cx = gx + Math.round(i * sx);
+        const cy = gy + Math.round(i * sy);
+        if (cx < -4 || cx > GW + 4 || cy < -4 || cy > GG) break;
+        ctx.fillRect((cx - o) * PX, (cy - o) * PX, size * PX, size * PX);
+      }
     }
   }
 
@@ -1482,16 +1517,13 @@
     }
     for (const bm of G.beams) { // o laser brilha ao longo de todo o raio
       const k = bm.t / bm.max;
-      ctx.globalAlpha = 0.6 * k;
-      if (bm.up) {
-        ctx.drawImage(glowTex(c), bm.x - 50 * k, -40, 100 * k, bm.y + 60);
-        ctx.drawImage(glowTex('#ffffff'), bm.x - 16 * k, -40, 32 * k, bm.y + 60);
-      } else {
-        const x0 = bm.s > 0 ? bm.x - 20 : -40;
-        const w = bm.s > 0 ? W - bm.x + 60 : bm.x + 60;
-        ctx.drawImage(glowTex(c), x0, bm.y - 50 * k, w, 100 * k);
-        ctx.drawImage(glowTex('#ffffff'), x0, bm.y - 16 * k, w, 32 * k);
-      }
+      ctx.save();
+      ctx.globalAlpha = 0.65 * k;
+      ctx.translate(bm.x, bm.y);
+      ctx.rotate(bm.a);
+      ctx.drawImage(lineGlowTex(c), -10, -62 * k, 1800, 124 * k);
+      ctx.drawImage(lineGlowTex('#ffffff'), -10, -20 * k, 1800, 40 * k);
+      ctx.restore();
     }
     for (const b of G.bolts) glow(b.x - b.vx * 1.5, b.y - b.vy * 1.5, b.color, 64, 0.45);
     for (const f of G.flashes) {
