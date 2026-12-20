@@ -61,6 +61,19 @@ Enter/A para carregar, ou clicar/tocar). Fica disponível em todas as escolhas s
   Se estiveres em cima, morres. Valem 300 pontos.
 - Todos os pontos passam a valer ×1,5.
 
+## Reroll
+
+O ecrã de escolha tem sempre um botão **REROLL**: dá 3 cartas novas, mas os monstros ficam mais fortes,
+ao calhas, e cada reroll é pior do que o anterior (o 1.º vale 1, o 2.º vale 2, ...):
+
+| Reforço | Efeito do k-ésimo reroll |
+|---|---|
+| Velocidade | Monstros +5×k % mais rápidos |
+| Vida | +10×k % de chance de cada monstro nascer com +1 de vida |
+| Dano | Cada golpe tira mais 1 vida |
+
+Os reforços ficam no topo do ecrã a vermelho.
+
 ## Modificadores
 
 Pequenos (acumulam):
@@ -81,7 +94,7 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 
 | Modificador | Efeito |
 |---|---|
-| Dupla Arma | Arma ao calhas de outro Adamastor na outra mão, a disparar para o lado oposto (para cima: um lado ao calhas) |
+| Dupla Arma | Arma ao calhas de outro Adamastor na outra mão. Com 3 direções (cima, esquerda, direita) dispara para uma das outras duas, ao calhas; depois de aumentar a parada (4 direções) dispara sempre para o lado oposto |
 | Caos | Projéteis a dobrar, cada um sai do centro para um ângulo ao calhas no meio círculo de cima |
 | Munição Explosiva | Monstro morto a tiro explode com o tamanho dele (sem reação em cadeia) |
 | Torreta | Torreta no chão que, de vez em quando, dispara a direito para o monstro mais perto |
