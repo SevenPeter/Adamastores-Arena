@@ -22,6 +22,10 @@
   const EXTRA_LIFE = 20000;
   const levelQuota = (L) => 25 + 5 * L; // mortes para limpar o nível L (30, 35, 40...)
   const BIG_EVERY = 5; // ao chegar ao nível 5, 10, 15... o modificador é GRANDE
+  const DEEP = 950; // fundo do túnel por baixo do chão (só se vê depois de "Aumentar a parada")
+  const TUN_Y = 850; // altura dos gophers no túnel
+  const ANTE_ZOOM = 0.75; // câmara afastada: cada pixel da arte passa a 3x3 (continua nítido)
+  const ANTE_POINTS = 1.5; // depois de aumentar a parada os pontos valem mais 50%
   const FLYER_FLOOR = 430; // os voadores nunca descem abaixo disto (nunca nos tocam)
   const SPEED_EVERY = 20 * 60; // a cada 20 s de jogo os monstros ficam 1% mais rápidos
   const DARK = '#0d0f1a';
@@ -31,6 +35,7 @@
     small: { name: 'Faísca Pequena', points: 165 },
     medusa: { name: 'Medusa Elétrica', points: 250 },
     runner: { name: 'Rastejante', points: 200 },
+    gopher: { name: 'Gopher Escavador', points: 300 },
   };
 
   // Os 5 Adamastores da arena (cores iguais às dos lutadores)
@@ -193,6 +198,9 @@
     catch: [900, 1300, 0.06, 'square', 0.04],
     laser: [1800, 200, 0.28, 'sawtooth', 0.07],
     missile: [200, 600, 0.25, 'square', 0.06],
+    roar: [170, 38, 1.3, 'sawtooth', 0.2],
+    roar2: [95, 30, 1.3, 'square', 0.12],
+    dig: [140, 70, 0.08, 'square', 0.04],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
@@ -217,6 +225,7 @@
     left: ['KeyA', 'ArrowLeft'],
     right: ['KeyD', 'ArrowRight'],
     up: ['KeyW', 'ArrowUp', 'Space', 'KeyI', 'KeyK'],
+    down: ['KeyM', 'ArrowDown', 'KeyS'], // disparar para baixo (depois de aumentar a parada)
     fl: ['KeyJ', 'KeyQ'],
     fr: ['KeyL', 'KeyE'],
     ok: ['Enter', 'NumpadEnter', 'Space'],
@@ -256,7 +265,9 @@
       const ax = gp.axes[0] || 0;
       if (ax < -0.4 || btn(14)) s.left = true;
       if (ax > 0.4 || btn(15)) s.right = true;
-      if (btn(3) || btn(0) || btn(12)) s.up = true;
+      // Depois de aumentar a parada os botões ficam em losango: Y cima, A baixo, X esquerda, B direita
+      if (btn(3) || btn(12) || (btn(0) && !AIM.allowBelow)) s.up = true;
+      if (btn(13) || (gp.axes[3] || 0) > 0.6 || (btn(0) && AIM.allowBelow)) s.down = true;
       if (btn(2) || btn(4) || btn(6)) s.fl = true;
       if (btn(1) || btn(5) || btn(7)) s.fr = true;
       if (btn(0)) s.ok = true;
@@ -372,6 +383,7 @@
     touchButton(fire, 'up', '▲', 'FOGO', 'f-up');
     touchButton(fire, 'fl', '◀', 'FOGO', 'f-left');
     touchButton(fire, 'fr', '▶', 'FOGO', 'f-right');
+    touchButton(fire, 'down', '▼', 'FOGO', 'f-down');
     touchButton(touchRoot, 'pause', 'II', '', 'tpause');
 
     const corner = el('div', 'tcorner', document.body);
@@ -410,6 +422,8 @@
   };
 
   function newGame() {
+    AIM.allowBelow = false;
+    document.body.classList.remove('ante');
     Object.assign(G, {
       scene: 'play',
       paused: false,
@@ -433,6 +447,12 @@
       fountain: null,
       fountainT: 0,
       orbA: 0,
+      ante: false,
+      cut: null,
+      camZ: 1,
+      hintT: 0,
+      gophers: [],
+      gopherT: 0,
       shots: [],
       beams: [],
       bolts: [],
@@ -487,6 +507,7 @@
   }
 
   function addScore(n, x, y) {
+    if (G.ante) n = Math.round(n * ANTE_POINTS);
     G.score += n;
     popText(x, y, `+${n}`);
     while (G.score >= G.nextLife) {
@@ -628,12 +649,85 @@
     r.x += r.dir * sp * (r.turnT ? 0.3 : 1);
   }
 
+  // ==================================================================== gophers (túnel por baixo do chão)
+  // Andam no túnel até ficarem por baixo do jogador, escavam para cima (a terra treme: é o aviso),
+  // saem com as garras e voltam para baixo. Dispara-se para baixo (M / ↓) para os apanhar no túnel.
+  function spawnGopher() {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    G.gophers.push({ kind: 'gopher', x: side < 0 ? 30 : W - 30, y: TUN_Y, dir: -side, speed: 1.7 * rnd(0.85, 1.2), phase: 'tunnel', cd: rnd(30, 90), t: 0, r: 28, ...hpFields() });
+  }
+  function updateGopher(g) {
+    const p = G.player;
+    const m = monsterMul();
+    if (g.hitT > 0) g.hitT--;
+    g.t++;
+    if (g.phase === 'tunnel') {
+      const dx = p.x - g.x;
+      if (Math.abs(dx) > 6) { g.dir = Math.sign(dx); g.x += g.dir * g.speed * m; }
+      g.y = TUN_Y + Math.sin(g.t * 0.15) * 2;
+      if (Math.abs(dx) < 16 && !p.dead && --g.cd <= 0) { g.phase = 'dig'; g.t = 0; }
+    } else if (g.phase === 'dig') { // sobe a direito (fica com o x fixo: dá para fugir)
+      g.y -= 2.4 * m;
+      if (g.t % 6 === 0) {
+        sfx('dig');
+        for (let i = 0; i < 3; i++) G.parts.push({ x: g.x + rnd(-26, 26), y: GROUND - 2, vx: rnd(-1.5, 1.5), vy: rnd(-4, -1.5), life: 26, color: pick(['#6b4f2a', '#a16207', '#4a3b7a']), size: 1, g: 0.25 });
+      }
+      if (g.y <= GROUND - 34) { g.y = GROUND - 34; g.phase = 'out'; g.t = 0; G.shake = Math.max(G.shake, 8); burst(g.x, GROUND - 6, ['#6b4f2a', '#a16207', '#fde68a'], 16, 5); sfx('runner'); }
+    } else if (g.phase === 'out') { // garras de fora: se estiveres em cima, morres
+      if (g.t > 4 && g.t < 34 && !p.dead && Math.abs(p.x - g.x) < 44) killPlayer();
+      if (g.t >= 50) { g.phase = 'back'; g.t = 0; }
+    } else if (g.phase === 'back') {
+      g.y += 3 * m;
+      if (g.y >= TUN_Y) { g.y = TUN_Y; g.phase = 'tunnel'; g.cd = rnd(90, 200); }
+    }
+  }
+  const hitsGopher = (x, y, g, pad = 0) => Math.abs(x - g.x) <= 30 + pad && Math.abs(y - g.y) <= 26 + pad;
+
+  // ==================================================================== aumentar a parada
+  function startAnte() {
+    G.cut = { t: 0 };
+    sfx('level');
+  }
+  function endAnte() {
+    G.cut = null;
+    G.ante = true;
+    AIM.allowBelow = true;
+    document.body.classList.add('ante');
+    G.camZ = ANTE_ZOOM;
+    G.hintT = 600;
+    G.gopherT = 240;
+    if (G.pick) { G.pick.ante = false; G.pick.row = 0; }
+  }
+  const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
+  function updateCut() {
+    const c = G.cut;
+    c.t++;
+    G.camZ = 1 - (1 - ANTE_ZOOM) * easeInOut(clamp(c.t / 70, 0, 1));
+    if (c.t === 150) { // RUGIDO
+      sfx('roar'); sfx('roar2');
+      G.shake = 40;
+      rumble(1, 900);
+      for (let i = 0; i < 3; i++) G.rings.push({ x: W / 2, y: GROUND - 90, r: 260 + i * 140, t: 30 + i * 8, max: 30 + i * 8, color: '#f59e0b' });
+      burst(W / 2, GROUND - 4, ['#6b4f2a', '#a16207', '#fde68a'], 50, 9);
+    }
+    if (c.t === 90) { G.shake = 14; sfx('popBig'); }
+    if (c.t >= 420 || (c.t > 1 && (pressed('ok') || clicks.length))) endAnte();
+  }
+  /** Posição do gopher gigante da cena: sobe do túnel, ruge, volta a descer. */
+  function cutBoss(t) {
+    if (t < 80) return null;
+    const up = clamp((t - 80) / 50, 0, 1);
+    const down = clamp((t - 340) / 60, 0, 1);
+    const top = GROUND - 120;
+    return { y: DEEP + 60 - (DEEP + 60 - top) * easeInOut(up) + (DEEP + 60 - top) * easeInOut(down), roar: t >= 145 && t < 230 };
+  }
+
   // ==================================================================== jogador
   /** Ponta da arma (onde nascem os tiros) para a direção dada.
    *  x/facing permitem usar a mesma conta para o gémeo espelho; len = comprimento da arma. */
   function muzzle(dir, x = G.player.x, facing = G.player.facing, len = weaponOf(HEROES[G.hero]).len) {
     if (dir === 'up') return { x: x + facing * 4 * PX + PX / 2, y: GROUND - (22 + len) * PX, a: -Math.PI / 2 };
-    if (dir === 'down') return { x: x + facing * 4 * PX, y: GROUND - 6 * PX, a: Math.PI / 2 }; // para o futuro (allowBelow)
+    if (dir === 'down') return { x: x + facing * 3 * PX + PX / 2, y: GROUND - (9 - len) * PX, a: Math.PI / 2 }; // depois de aumentar a parada
     const s = dir === 'left' ? -1 : 1;
     return { x: x + s * (7 + len) * PX, y: GROUND - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
   }
@@ -797,12 +891,25 @@
     G.bolts = [];
     G.runners = [];
     G.runnerT = 200;
+    G.gophers = [];
+    G.gopherT = 240;
     Object.assign(p, { x: W / 2, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0 });
   }
 
   // ==================================================================== tiros do jogador
   const FLYER_COLS = { small: ['#fde047', '#f0abfc', '#fff'], medusa: ['#34d399', '#a7f3d0', '#fff'], big: ['#67e8f9', '#a78bfa', '#fff'] };
   const enemyY = (e) => (e.kind === 'runner' ? GROUND - 30 : e.y);
+  const allEnemies = () => [...G.flyers, ...G.runners, ...G.gophers];
+
+  function killGopher(g, quiet) {
+    g.dead = true;
+    burst(g.x, g.y, ['#f59e0b', '#a16207', '#fde68a', '#fff'], 28, 6);
+    flashAt(g.x, g.y, '#f59e0b', 170, 10);
+    if (quiet) return;
+    addScore(MONSTERS.gopher.points * g.maxHp, g.x, g.y - 40);
+    sfx('popBig');
+    rumble(0.4, 100);
+  }
 
   function killFlyer(f, quiet) {
     f.dead = true;
@@ -839,7 +946,7 @@
       sfx('clink');
       return false;
     }
-    if (e.kind === 'runner') killRunner(e); else killFlyer(e);
+    if (e.kind === 'runner') killRunner(e); else if (e.kind === 'gopher') killGopher(e); else killFlyer(e);
     onKill(e, src);
     return true;
   }
@@ -862,6 +969,7 @@
     sfx('popBig');
     for (const f of G.flyers) if (!f.dead && Math.hypot(f.x - ex.x, f.y - ex.y) <= ex.r + f.r * 0.7) damage(f, 'boom');
     for (const r of G.runners) if (!r.dead && Math.abs(r.x - ex.x) <= ex.r + 24 && Math.abs(GROUND - 30 - ex.y) <= ex.r + 30) damage(r, 'boom');
+    for (const g of G.gophers) if (!g.dead && Math.hypot(g.x - ex.x, g.y - ex.y) <= ex.r + 24) damage(g, 'boom');
     for (const b of G.bolts) if (!b.dead && Math.hypot(b.x - ex.x, b.y - ex.y) <= ex.r) cancelBolt(b);
   }
 
@@ -887,6 +995,7 @@
     };
     for (const f of G.flyers) if (!f.dead && f.phase !== 'enter') consider(f.x, f.y, { x: f.x, y: f.y });
     for (const r of G.runners) if (!r.dead) consider(r.x, GROUND - 30, { x: r.x, y: GROUND - 30 });
+    for (const g of G.gophers) if (!g.dead) consider(g.x, g.y, { x: g.x, y: g.y });
     return best;
   }
 
@@ -901,7 +1010,7 @@
       sh.t++;
       sh.spin += 0.45;
       if (!sh.back) { // vai a direito até ao teto ou à parede e depois volta
-        if (sh.y <= 64 || sh.x <= 28 || sh.x >= W - 28 || sh.y >= GROUND - 4) { sh.back = true; sh.vx *= 0.25; sh.vy *= 0.25; }
+        if (sh.y <= 64 || sh.x <= 28 || sh.x >= W - 28 || sh.y >= (AIM.allowBelow ? DEEP - 30 : GROUND - 4)) { sh.back = true; sh.vx *= 0.25; sh.vy *= 0.25; }
       } else {
         if (p.dead) { sh.dead = true; return; }
         const h = boomHome(sh, p);
@@ -933,7 +1042,7 @@
     sh.x += sh.vx;
     sh.y += sh.vy;
     if (sh.life !== undefined && --sh.life <= 0) sh.dead = true;
-    if (sh.y > GROUND - 2) { // bala no chão
+    if (sh.y > (AIM.allowBelow ? DEEP : GROUND - 2)) { // bala no chão (ou no fundo do túnel)
       sh.dead = true;
       burst(sh.x, GROUND - 4, ['#fde68a', '#94a3b8'], 4, 2);
     }
@@ -964,6 +1073,12 @@
       damage(r);
       if (spendShot(sh)) return;
     }
+    for (const g of G.gophers) {
+      if (!test(g) || !hitsGopher(sh.x, sh.y, g, pad)) continue;
+      (sh.hit ||= new Set()).add(g);
+      damage(g);
+      if (spendShot(sh)) return;
+    }
     // um tiro também desfaz um raio dos monstros (o bumerangue continua)
     for (const b of G.bolts) {
       if (b.dead || Math.abs(sh.x - b.x) >= 14 + pad || Math.abs(sh.y - b.y) >= 22 + pad) continue;
@@ -986,6 +1101,7 @@
     const zap = (e) => { bm.hit.add(e); damage(e); };
     for (const f of G.flyers) if (!f.dead && !bm.hit.has(f) && inBeam(f.x, f.y, f.r, f.r * 0.7 + BEAM_HALF + pad)) zap(f);
     if (Math.abs(uy) < 0.9) for (const r of G.runners) if (!r.dead && !bm.hit.has(r) && inBeam(r.x, GROUND - 40, 30, 30 + pad)) zap(r);
+    for (const g of G.gophers) if (!g.dead && !bm.hit.has(g) && inBeam(g.x, g.y, 30, 26 + BEAM_HALF + pad)) zap(g);
     for (const b of G.bolts) if (!b.dead && inBeam(b.x, b.y, 12, BEAM_HALF * 2 + pad)) cancelBolt(b);
   }
 
@@ -1003,6 +1119,11 @@
       if (r.dead || r.emerge > 0) continue;
       const d = Math.hypot(r.x - x, GROUND - 30 - y);
       if (d < bd) { bd = d; best = { x: r.x, y: GROUND - 30 }; }
+    }
+    for (const g of G.gophers) {
+      if (g.dead) continue;
+      const d = Math.hypot(g.x - x, g.y - y);
+      if (d < bd) { bd = d; best = { x: g.x, y: g.y }; }
     }
     return best;
   }
@@ -1066,9 +1187,9 @@
     for (let i = 0; i < 3; i++) {
       const o = orbPos(i);
       for (const b of G.bolts) if (!b.dead && Math.hypot(b.x - o.x, b.y - o.y) < 18) cancelBolt(b);
-      for (const e of [...G.flyers, ...G.runners]) {
+      for (const e of allEnemies()) {
         if (e.dead || (e.orbT || 0) > G.tick) continue;
-        const hit = e.kind === 'runner' ? hitsRunner(o.x, o.y, e, 10) : hitsFlyer(o.x, o.y, e, 10);
+        const hit = e.kind === 'runner' ? hitsRunner(o.x, o.y, e, 10) : e.kind === 'gopher' ? hitsGopher(o.x, o.y, e, 10) : hitsFlyer(o.x, o.y, e, 10);
         if (hit) { e.orbT = G.tick + 30; damage(e, 'orb'); }
       }
     }
@@ -1082,9 +1203,11 @@
     rumble(0.4, 200);
     for (const f of G.flyers) killFlyer(f, true);
     for (const r of G.runners) killRunner(r, true);
+    for (const g of G.gophers) killGopher(g, true);
     for (const b of G.bolts) cancelBolt(b);
     G.flyers = [];
     G.runners = [];
+    G.gophers = [];
     G.bolts = [];
   }
 
@@ -1104,7 +1227,8 @@
       }
     }
     if (!cards.length) { nextLevel(); return; }
-    G.pick = { cards, sel: Math.min(1, cards.length - 1), big, t: 0 };
+    // "Aumentar a parada": a partir do nível 5, até se carregar nele (uma vez por jogo)
+    G.pick = { cards, sel: Math.min(1, cards.length - 1), big, t: 0, ante: !G.ante && G.level >= 5, row: 0 };
     sfx(big ? 'life' : 'select');
   }
 
@@ -1143,16 +1267,22 @@
     return { x: x0 + i * (w + gap), y: 238, w, h: 300 };
   };
 
+  const BTN_ANTE = { x: W / 2 - 230, y: 566, w: 460, h: 56 };
   function updatePick() {
     const pk = G.pick;
     pk.t++;
     const n = pk.cards.length;
-    if (pressed('left') || pressed('fl')) { pk.sel = (pk.sel + n - 1) % n; sfx('select'); }
-    if (pressed('right') || pressed('fr')) { pk.sel = (pk.sel + 1) % n; sfx('select'); }
     for (const c of clicks) {
       for (let i = 0; i < n; i++) if (hit(c, pickCard(i, n))) { takeCard(pk.cards[i]); return; }
+      if (pk.ante && hit(c, BTN_ANTE)) { startAnte(); return; }
     }
-    if (pressed('ok')) takeCard(pk.cards[pk.sel]);
+    if (pressed('ok')) { if (pk.row === 1 && pk.ante) startAnte(); else takeCard(pk.cards[pk.sel]); return; }
+    if (pk.ante && pressed('down') && pk.row === 0) { pk.row = 1; sfx('select'); }
+    if (pressed('up') && pk.row === 1) { pk.row = 0; sfx('select'); }
+    if (pk.row === 0) {
+      if (pressed('left') || pressed('fl')) { pk.sel = (pk.sel + n - 1) % n; sfx('select'); }
+      if (pressed('right') || pressed('fr')) { pk.sel = (pk.sel + 1) % n; sfx('select'); }
+    }
   }
 
   // ==================================================================== passo de jogo
@@ -1167,7 +1297,9 @@
       }
       return;
     }
+    if (G.cut) { updateCut(); updateFx(); if (G.shake > 0) G.shake--; return; }
     if (G.pick) { updatePick(); updateFx(); return; }
+    if (G.hintT > 0) G.hintT--;
 
     const p = G.player;
     const d = diff();
@@ -1192,7 +1324,7 @@
       if (p.star > 0) p.star--;
       if (modN('shield') && !p.shield && --p.shieldT <= 0) { p.shield = true; sfx('catch'); }
       // tocar dispara logo; manter carregado dispara em rajada
-      const want = held('up') ? 'up' : held('fl') ? 'left' : held('fr') ? 'right' : null;
+      const want = held('up') ? 'up' : held('down') && AIM.allowBelow ? 'down' : held('fl') ? 'left' : held('fr') ? 'right' : null;
       if (want && p.cool <= 0) fire(want);
       if (want && G.offWeapon && p.cool2 <= 0) fireOff(want);
     } else if (--G.deathT <= 0) {
@@ -1212,7 +1344,12 @@
       if (!p.dead && G.runners.length < 2 + (G.level >> 1)) spawnRunner();
     }
     G.flyers.forEach(updateFlyer);
+    if (G.ante && !clearing && --G.gopherT <= 0) {
+      G.gopherT = Math.max(150, 420 - G.level * 15) * rnd(0.7, 1.3);
+      if (!p.dead && G.gophers.length < 1 + Math.floor(G.level / 4)) spawnGopher();
+    }
     G.runners.forEach(updateRunner);
+    G.gophers.forEach(updateGopher);
     updateTurret();
     updateFountain();
     updateOrbs();
@@ -1257,6 +1394,7 @@
     G.bolts = G.bolts.filter(alive);
     G.flyers = G.flyers.filter(alive);
     G.runners = G.runners.filter(alive);
+    G.gophers = G.gophers.filter(alive);
 
     // --- nível limpo: festeja e depois escolhe-se um modificador
     if (!clearing && G.clearT <= 0 && G.levelKills >= levelQuota(G.level) && !p.dead) startClear();
@@ -1442,6 +1580,7 @@
     '▲': '00000 00100 00100 01110 01110 11111 00000', '◀': '00010 00110 01110 11110 01110 00110 00010',
     '▶': '01000 01100 01110 01111 01110 01100 01000', '☰': '00000 11111 00000 11111 00000 11111 00000',
     '♥': '00000 01010 11111 11111 01110 00100 00000', '°': '01100 10010 10010 01100 00000 00000 00000',
+    '▼': '00000 11111 01110 01110 00100 00100 00000',
     '★': '00100 00100 11111 01110 01110 11011 10001',
   };
   const MARKS = { // acentos (2 linhas por cima) e cedilha (2 linhas por baixo)
@@ -1525,8 +1664,8 @@
 
   // ==================================================================== pixel art: monstros
   // Arte dos voadores guardada para se poder tingir conforme a vida (ver HP_TINT).
-  const ART = { big: [], small: [], medusa: [] };
-  const ART_KEEP = { big: 'ky', small: 'k', medusa: 'kw' }; // olhos e escuros não mudam de cor
+  const ART = { big: [], small: [], medusa: [], gopher: [] };
+  const ART_KEEP = { big: 'ky', small: 'k', medusa: 'kw', gopher: 'krwc' }; // olhos e escuros não mudam de cor
   function art(kind, rows, pal, mirror) {
     ART[kind].push({ rows, pal, mirror });
     return sprite(rows, pal, mirror);
@@ -1627,6 +1766,43 @@
   ];
   const MEDUSA_CHARGE = sprite(MEDUSA_TOP.map((r) => r.replace(/k/g, 'g').replace(/w/g, 'w')), { ...MEDUSA_PAL, g: '#ecfeff', l: '#ffffff' }, true);
 
+  // Gopher Escavador: cabeça grande com duas garras (b pelo, d sombra, k escuro, r olhos, p nariz, w dentes, c garras)
+  const GOPHER_PAL = { b: '#f59e0b', d: '#b45309', k: DARK, r: '#ef4444', p: '#f472b6', w: '#fff7ed', c: '#e2e8f0' };
+  const GOPHER = [
+    art('gopher', [
+      '.......d..',
+      '......dbb.',
+      'c.c..bbbbb',
+      'c.c.bbbbbb',
+      'ccc.bbrrbb',
+      '.cc.bbrkbb',
+      '.cbbbbbbbb',
+      '..bb.bbbpp',
+      '......bbww',
+      '.......dbb',
+    ], GOPHER_PAL, true),
+    art('gopher', [ // a rugir: garras no ar, boca aberta
+      'c.c....d..',
+      'c.c...dbb.',
+      'ccc..bbbbb',
+      '.cc.bbbbbb',
+      '.cb.bbrrbb',
+      '..bbbbrkbb',
+      '...bbbbbbb',
+      '.....bbbpp',
+      '......bwww',
+      '......bkkk',
+      '......bwww',
+      '.......dbb',
+    ], GOPHER_PAL, true),
+  ];
+  function drawGopher(g) {
+    const hp = g.hp || 1;
+    const white = g.hitT > 0 && (g.hitT >> 1) % 2 === 0;
+    const i = g.phase === 'out' ? 1 : 0;
+    drawSpr(hp <= 1 && !white ? GOPHER[i] : flyerSpr('gopher', i, hp, white), g.x, g.y);
+  }
+
   function drawFlyer(f, frameT = G.tick) {
     const hp = f.hp || 1;
     const white = f.hitT > 0 && (f.hitT >> 1) % 2 === 0;
@@ -1702,6 +1878,7 @@
     walkB: { back: [[-3, -12], [-4, -10]], front: [[1, -12], [3, -10]] },
     side: { back: [[2, -14], [5, -14]], front: [[3, -15], [6, -15]] },
     up: { back: [[-2, -12], [-3, -10]], front: [[4, -17], [4, -21]] },
+    down: { back: [[-2, -12], [-3, -10]], front: [[2, -12], [3, -9]] },
   };
 
   /** Arma na mão. Q(a, b) pinta um pixel: a = ao longo do cano, b = de lado (para baixo / para a frente). */
@@ -1738,7 +1915,7 @@
     const L = (a, b) => pline(gx + a[0] * s, gy + a[1], gx + b[0] * s, gy + b[1]);
     const c = hero.color;
     const fr = o.moving ? 1 + (Math.floor(o.walk) & 3) : 0;
-    const arms = o.aim === 'up' ? ARMS.up : o.aim ? ARMS.side : o.moving ? (fr <= 2 ? ARMS.walkA : ARMS.walkB) : ARMS.idle;
+    const arms = o.aim === 'up' ? ARMS.up : o.aim === 'down' ? ARMS.down : o.aim ? ARMS.side : o.moving ? (fr <= 2 ? ARMS.walkA : ARMS.walkB) : ARMS.idle;
     const sh = [0, -15];
 
     ctx.fillStyle = c;
@@ -1766,7 +1943,8 @@
     // braço da frente e a arma de cada um
     L(sh, arms.front[0]); L(arms.front[0], arms.front[1]);
     const [hx, hy] = arms.front[1];
-    drawGun(hero.weapon, o.aim === 'up', !!o.aim, o.ready !== false, (a, b) => P(hx + (o.aim === 'up' ? b : a), hy + (o.aim === 'up' ? -a : b)));
+    const Q = o.aim === 'up' ? (a, b) => P(hx + b, hy - a) : o.aim === 'down' ? (a, b) => P(hx - b, hy + a) : (a, b) => P(hx + a, hy + b);
+    drawGun(hero.weapon, o.aim === 'up' || o.aim === 'down', !!o.aim, o.ready !== false, Q);
 
     // acessórios de cada um (os mesmos da arena)
     if (hero.id === 'pedro') { // óculos e gravata
@@ -1883,6 +2061,40 @@
     }
   })();
 
+  // Subsolo (só depois de aumentar a parada): terra com o túnel dos gophers.
+  const UNDER_TOP = H; // começa onde acaba o fundo normal
+  const under = document.createElement('canvas');
+  under.width = GW;
+  under.height = 70;
+  (function paintUnder() {
+    const g = under.getContext('2d');
+    let seed = 7;
+    const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    const tTop = (TUN_Y - 50 - UNDER_TOP) / PX;
+    const tBot = (TUN_Y + 40 - UNDER_TOP) / PX;
+    let a = 0;
+    let b = 0;
+    for (let x = 0; x < GW; x++) {
+      if (x % 4 === 0) { a = Math.round((r() - 0.5) * 4); b = Math.round((r() - 0.5) * 3); }
+      for (let y = 0; y < under.height; y++) {
+        const inTun = y > tTop + a && y < tBot + b;
+        if (inTun) g.fillStyle = (y - tTop) * 3 > BAYER[y & 3][x & 3] + 30 ? '#07050d' : '#0d0a18';
+        else g.fillStyle = (y < tTop ? y / tTop : 1 - (y - tBot) / 30) * 16 > BAYER[y & 3][x & 3] ? '#1e1633' : '#120e22';
+        g.fillRect(x, y, 1, 1);
+      }
+      g.fillStyle = '#3a2e5e';
+      g.fillRect(x, Math.round(tTop + a), 1, 1);
+      g.fillStyle = '#2b2148';
+      g.fillRect(x, Math.round(tBot + b), 1, 1);
+    }
+    for (let i = 0; i < 70; i++) { // pedras e raízes
+      g.fillStyle = pick(['#2b2148', '#3a2e5e', '#4a3520', '#1a1430']);
+      const y = r() < 0.5 ? Math.floor(r() * tTop) : Math.floor(tBot + 2 + r() * 20);
+      g.fillRect(Math.floor(r() * GW), y, 1 + Math.floor(r() * 3), 1);
+    }
+  })();
+
   // cristais que brilham (paleta alterna entre duas versões)
   const CRYSTAL_ROWS = [
     '...b...',
@@ -1982,7 +2194,7 @@
       for (let i = 0; i < 400; i++) {
         const cx = gx + Math.round(i * sx);
         const cy = gy + Math.round(i * sy);
-        if (cx < -4 || cx > GW + 4 || cy < -4 || cy > GG) break;
+        if (cx < -4 || cx > GW + 4 || cy < -4 || cy > (AIM.allowBelow ? DEEP / PX : GG)) break;
         ctx.fillRect((cx - o) * PX, (cy - o) * PX, size * PX, size * PX);
       }
     }
@@ -2121,14 +2333,27 @@
 
   function drawWorld() {
     ctx.imageSmoothingEnabled = false;
+    if (G.camZ < 1) ctx.drawImage(under, 0, UNDER_TOP, W, under.height * PX);
     ctx.drawImage(bg, 0, 0, W, H);
     drawCrystals(false);
   }
 
   function drawPlay() {
+    const z = G.scene === 'play' || G.scene === 'over' ? G.camZ || 1 : 1;
+    if (z < 1) { // câmara afastada: o que fica fora da gruta é rocha
+      ctx.fillStyle = '#0b0915';
+      ctx.fillRect(0, 0, W, H);
+    }
     ctx.save();
+    if (z < 1) { ctx.translate((W / 2) * (1 - z), 0); ctx.scale(z, z); }
     if (G.shake > 0) ctx.translate(Math.round(rnd(-1, 1) * G.shake * 0.15) * PX, Math.round(rnd(-1, 1) * G.shake * 0.15) * PX);
     drawWorld();
+    if (z < 1) { // paredes laterais continuam para fora do ecrã antigo
+      ctx.fillStyle = '#16112a';
+      ctx.fillRect(-400, 0, 400, DEEP + 60);
+      ctx.fillRect(W, 0, 400, DEEP + 60);
+    }
+    for (const g of G.gophers) { drawGopher(g); drawPips(g.x, g.y - 34, g); }
 
     if (G.fountain) drawFountain(G.fountain);
     if (G.turret) drawTurret(G.turret);
@@ -2160,6 +2385,13 @@
       if (p.shield) drawShield(p.x);
     }
     if (hasBig('orbit') && !p.dead) drawOrbs();
+    if (G.cut) {
+      const bo = cutBoss(G.cut.t);
+      if (bo) {
+        const jig = bo.roar ? Math.round(rnd(-1, 1)) * 8 : 0;
+        drawSpr(GOPHER[bo.roar ? 1 : 0], W / 2 + jig, bo.y, PX * 6);
+      }
+    }
     G.rings.forEach(drawRing);
 
     for (const q of G.parts) {
@@ -2194,7 +2426,9 @@
       text(G.banner.text, W / 2, 220, 8, '#67e8f9', 'center', '#1e1240');
       ctx.globalAlpha = 1;
     }
-    if (G.pick && !G.paused) drawPick();
+    if (G.cut) drawCut();
+    else if (G.hintT > 0 && !G.pick) drawDownHint(clamp(G.hintT / 40, 0, 1));
+    if (G.pick && !G.cut && !G.paused) drawPick();
     if (G.paused) drawPause();
   }
 
@@ -2248,7 +2482,42 @@
     const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', boots: 'BOTAS', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO' };
     for (const k in MODS) if (modN(k)) out.push([`${short[k]}${modN(k) > 1 ? ' ×' + modN(k) : ''}`, MODS[k].color]);
     for (const k in BIGS) if (hasBig(k)) out.push([BIGS[k].tag, BIGS[k].color]);
+    if (G.ante) out.push(['PARADA ×1,5', '#f97316']);
     return out;
+  }
+
+  function downHintLines() {
+    return ['DISPARA PARA BAIXO COM M OU ↓', touchOn ? 'TELEMÓVEL: BOTÃO ▼' : 'COMANDO XBOX: A OU ↓ NO D-PAD'];
+  }
+  function drawDownHint(a) {
+    ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(G.tick * 0.15));
+    const [l1, l2] = downHintLines();
+    text(l1, W / 2, 130, 4, '#fde047', 'center', '#1e1240');
+    text(l2, W / 2, 168, 2, '#e2e8f0', 'center');
+    ctx.globalAlpha = 1;
+  }
+  /** Cena: barras de cinema, o gopher ruge e aparece a instrução de disparar para baixo. */
+  function drawCut() {
+    const t = G.cut.t;
+    const bar = Math.round(clamp(t / 30, 0, 1) * 64);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, bar);
+    ctx.fillRect(0, H - bar, W, bar);
+    if (t >= 150 && t < 230) {
+      const k = clamp((t - 150) / 10, 0, 1);
+      ctx.globalAlpha = k;
+      titleText('GRRRAAAWR!', W / 2 + Math.round(rnd(-1, 1)) * 6, 120, 10, '#fde047', '#f97316');
+      ctx.globalAlpha = 1;
+    }
+    if (t >= 230) {
+      const k = clamp((t - 230) / 20, 0, 1);
+      ctx.globalAlpha = k;
+      text('NOVO MONSTRO: GOPHER ESCAVADOR', W / 2, 236, 3, '#f59e0b', 'center');
+      text('ESCAVA POR BAIXO DO CHÃO E SAI COM AS GARRAS', W / 2, 268, 2, '#e2e8f0', 'center');
+      ctx.globalAlpha = 1;
+      drawDownHint(k);
+    }
+    text(touchOn ? 'TOCA PARA SALTAR' : 'ENTER / A PARA SALTAR', W - 24, H - 40, 2, '#64748b', 'right', null);
   }
 
   function drawPick() {
@@ -2274,9 +2543,16 @@
         text(have ? `TENS ${have} → FICAS COM ${have + 1}` : 'NOVO', b.x + b.w / 2, b.y + b.h - 40, 2, have ? '#94a3b8' : '#4ade80', 'center');
       }
     });
-    const hint = touchOn ? 'TOCA NUMA CARTA PARA A ESCOLHER'
-      : usingPad ? '◀ ▶ ESCOLHE · A CONFIRMA (OU CLICA NUMA CARTA)' : '←/→ ESCOLHE · ENTER OU ESPAÇO CONFIRMA (OU CLICA NUMA CARTA)';
-    text(hint, W / 2, 580, 2, '#94a3b8', 'center');
+    if (pk.ante) {
+      const on = pk.row === 1;
+      pbox(BTN_ANTE, on ? '#7c2d12' : '#1c0f0a', on ? '#fde047' : '#f97316');
+      text('AUMENTAR A PARADA!', BTN_ANTE.x + BTN_ANTE.w / 2, BTN_ANTE.y + 18, 3, on ? '#fde047' : '#fb923c', 'center');
+      text('NOVO MONSTRO · CÂMARA MAIS LARGA · DISPARAS PARA BAIXO · PONTOS ×1,5', W / 2, 638, 2, '#fdba74', 'center');
+    }
+    const hint = touchOn ? (pk.ante ? 'TOCA NUMA CARTA OU NO BOTÃO' : 'TOCA NUMA CARTA PARA A ESCOLHER')
+      : usingPad ? `◀ ▶ ESCOLHE · A CONFIRMA${pk.ante ? ' · ↓ PARA O BOTÃO' : ''}`
+        : `←/→ ESCOLHE · ENTER CONFIRMA${pk.ante ? ' · ↓ OU M PARA O BOTÃO' : ''} (OU CLICA)`;
+    text(hint, W / 2, pk.ante ? 676 : 580, 2, '#94a3b8', 'center');
   }
 
   function drawPause() {
