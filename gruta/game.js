@@ -126,7 +126,7 @@
   const projSpeed = () => 1 + 0.2 * modN('speed');
   const shotPad = () => 8 * modN('fat');
   const coolMul = () => Math.pow(0.85, modN('rate'));
-  const monsterMul = () => G.speedMul * Math.pow(0.92, modN('frost'));
+  const monsterMul = () => G.speedMul * (1 + ((G.mon && G.mon.speed) || 0)) * Math.pow(0.92, modN('frost'));
   const regenEvery = () => Math.ceil(100 / modN('regen'));
   const shieldEvery = () => Math.round((30 * 60) / modN('shield'));
 
@@ -448,6 +448,8 @@
       fountainT: 0,
       orbA: 0,
       ante: false,
+      rerolls: 0,
+      mon: { speed: 0, hp: 0, dmg: 0 }, // reforços dos monstros comprados com rerolls
       cut: null,
       camZ: 1,
       hintT: 0,
@@ -525,7 +527,9 @@
   const FLYER_R = { big: 34, small: 20, medusa: 24 };
 
   function hpFields() {
-    const hp = rollHp(G.level);
+    let hp = rollHp(G.level);
+    const extra = (G.mon && G.mon.hp) || 0; // reroll: chance de +1 vida (acima de 100% é +1 certo e o resto é chance)
+    hp += Math.floor(extra) + (Math.random() < extra % 1 ? 1 : 0);
     return { hp, maxHp: hp, hitT: 0 };
   }
 
@@ -732,8 +736,11 @@
     return { x: x + s * (7 + len) * PX, y: GROUND - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
   }
   const mirrorDir = (dir) => (dir === 'left' ? 'right' : dir === 'right' ? 'left' : dir);
-  /** Lado oposto (Dupla Arma). Para cima: para baixo se já se puder, senão um lado ao calhas. */
-  const oppositeDir = (dir) => (dir === 'up' ? (AIM.allowBelow ? 'down' : pick(['left', 'right'])) : dir === 'down' ? 'up' : mirrorDir(dir));
+  /** Direção da segunda arma (Dupla Arma).
+   *  Com 4 direções (depois de aumentar a parada): sempre a oposta.
+   *  Com 3 direções (cima, esquerda, direita): uma das outras duas, ao calhas. */
+  const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  const oppositeDir = (dir) => (AIM.allowBelow ? OPPOSITE[dir] : pick(['up', 'left', 'right'].filter((d) => d !== dir)));
 
   const boomsOut = (owner = 'main') => G.shots.filter((s) => s.type === 'boom' && s.owner === owner).length;
   const boomMax = () => WEAPONS.boomerang.max * (1 + modN('multi'));
@@ -880,7 +887,7 @@
 
   function respawn() {
     const p = G.player;
-    G.lives--;
+    G.lives -= 1 + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
     if (G.lives <= 0) {
       G.scene = 'over';
       G.overT = 0;
@@ -1212,9 +1219,7 @@
   }
 
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
-  function openPick() {
-    const next = G.level + 1;
-    const big = next % BIG_EVERY === 0;
+  function dealCards(big) {
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const smalls = shuffle(Object.keys(MODS).filter((k) => modN(k) < MODS[k].max)).map((k) => ({ k, big: false }));
     let cards = [];
@@ -1226,11 +1231,46 @@
         c.weapon = pick(others).weapon;
       }
     }
+    return cards;
+  }
+  function openPick() {
+    const big = (G.level + 1) % BIG_EVERY === 0;
+    const cards = dealCards(big);
     if (!cards.length) { nextLevel(); return; }
     // "Aumentar a parada": a partir do nível 5, até se carregar nele (uma vez por jogo)
-    G.pick = { cards, sel: Math.min(1, cards.length - 1), big, t: 0, ante: !G.ante && G.level >= 5, row: 0 };
+    G.pick = { cards, sel: Math.min(1, cards.length - 1), big, t: 0, ante: !G.ante && G.level >= 5, row: 0, bsel: 0, buff: null };
     sfx(big ? 'life' : 'select');
   }
+
+  // Reroll: cartas novas, mas os monstros ficam mais fortes ao calhas (velocidade, dano ou vida),
+  // e cada reroll é pior do que o anterior (o k-ésimo reroll dá k vezes mais).
+  const MON_BUFFS = {
+    speed: (k) => { G.mon.speed += 0.05 * k; return `MONSTROS +${5 * k}% VELOCIDADE`; },
+    hp: (k) => { G.mon.hp += 0.1 * k; return `MONSTROS: +${10 * k}% CHANCE DE +1 VIDA`; },
+    dmg: () => { G.mon.dmg += 1; return `MONSTROS: CADA GOLPE TIRA ${1 + G.mon.dmg} VIDAS`; },
+  };
+  function reroll() {
+    const pk = G.pick;
+    const k = ++G.rerolls;
+    const txt = MON_BUFFS[pick(Object.keys(MON_BUFFS))](k);
+    pk.cards = dealCards(pk.big);
+    pk.sel = Math.min(pk.sel, pk.cards.length - 1);
+    pk.buff = { text: txt, t: 180 };
+    G.shake = 12;
+    sfx('roar2');
+    rumble(0.5, 200);
+  }
+  /** Botões por baixo das cartas: reroll (sempre) e aumentar a parada (quando houver). */
+  function pickButtons(pk) {
+    const list = ['reroll'];
+    if (pk.ante) list.push('ante');
+    const ws = { reroll: 300, ante: 420 };
+    const gap = 24;
+    const total = list.reduce((s2, k) => s2 + ws[k], 0) + gap * (list.length - 1);
+    let x = (W - total) / 2;
+    return list.map((k) => { const b = { k, x, y: 566, w: ws[k], h: 56 }; x += ws[k] + gap; return b; });
+  }
+  function pressButton(k) { if (k === 'reroll') reroll(); else startAnte(); }
 
   function takeCard(c) {
     const p = G.player;
@@ -1267,21 +1307,28 @@
     return { x: x0 + i * (w + gap), y: 238, w, h: 300 };
   };
 
-  const BTN_ANTE = { x: W / 2 - 230, y: 566, w: 460, h: 56 };
   function updatePick() {
     const pk = G.pick;
     pk.t++;
+    if (pk.buff && pk.buff.t > 0) pk.buff.t--;
     const n = pk.cards.length;
+    const btns = pickButtons(pk);
+    pk.bsel = Math.min(pk.bsel, btns.length - 1);
     for (const c of clicks) {
       for (let i = 0; i < n; i++) if (hit(c, pickCard(i, n))) { takeCard(pk.cards[i]); return; }
-      if (pk.ante && hit(c, BTN_ANTE)) { startAnte(); return; }
+      for (const b of btns) if (hit(c, b)) { pressButton(b.k); return; }
     }
-    if (pressed('ok')) { if (pk.row === 1 && pk.ante) startAnte(); else takeCard(pk.cards[pk.sel]); return; }
-    if (pk.ante && pressed('down') && pk.row === 0) { pk.row = 1; sfx('select'); }
+    if (pressed('ok')) { if (pk.row === 1) pressButton(btns[pk.bsel].k); else takeCard(pk.cards[pk.sel]); return; }
+    if (pressed('down') && pk.row === 0) { pk.row = 1; sfx('select'); }
     if (pressed('up') && pk.row === 1) { pk.row = 0; sfx('select'); }
+    const L = pressed('left') || pressed('fl');
+    const R = pressed('right') || pressed('fr');
     if (pk.row === 0) {
-      if (pressed('left') || pressed('fl')) { pk.sel = (pk.sel + n - 1) % n; sfx('select'); }
-      if (pressed('right') || pressed('fr')) { pk.sel = (pk.sel + 1) % n; sfx('select'); }
+      if (L) { pk.sel = (pk.sel + n - 1) % n; sfx('select'); }
+      if (R) { pk.sel = (pk.sel + 1) % n; sfx('select'); }
+    } else if (L || R) {
+      pk.bsel = (pk.bsel + (R ? 1 : btns.length - 1)) % btns.length;
+      sfx('select');
     }
   }
 
@@ -2483,6 +2530,9 @@
     for (const k in MODS) if (modN(k)) out.push([`${short[k]}${modN(k) > 1 ? ' ×' + modN(k) : ''}`, MODS[k].color]);
     for (const k in BIGS) if (hasBig(k)) out.push([BIGS[k].tag, BIGS[k].color]);
     if (G.ante) out.push(['PARADA ×1,5', '#f97316']);
+    if (G.mon.speed) out.push([`MONSTROS VEL +${Math.round(G.mon.speed * 100)}%`, '#f43f5e']);
+    if (G.mon.hp) out.push([`MONSTROS VIDA +${Math.round(G.mon.hp * 100)}%`, '#f43f5e']);
+    if (G.mon.dmg) out.push([`MONSTROS DANO ×${1 + G.mon.dmg}`, '#f43f5e']);
     return out;
   }
 
@@ -2543,16 +2593,30 @@
         text(have ? `TENS ${have} → FICAS COM ${have + 1}` : 'NOVO', b.x + b.w / 2, b.y + b.h - 40, 2, have ? '#94a3b8' : '#4ade80', 'center');
       }
     });
-    if (pk.ante) {
-      const on = pk.row === 1;
-      pbox(BTN_ANTE, on ? '#7c2d12' : '#1c0f0a', on ? '#fde047' : '#f97316');
-      text('AUMENTAR A PARADA!', BTN_ANTE.x + BTN_ANTE.w / 2, BTN_ANTE.y + 18, 3, on ? '#fde047' : '#fb923c', 'center');
-      text('NOVO MONSTRO · CÂMARA MAIS LARGA · DISPARAS PARA BAIXO · PONTOS ×1,5', W / 2, 638, 2, '#fdba74', 'center');
+    const btns = pickButtons(pk);
+    btns.forEach((b, i) => {
+      const on = pk.row === 1 && i === pk.bsel;
+      if (b.k === 'ante') {
+        pbox(b, on ? '#7c2d12' : '#1c0f0a', on ? '#fde047' : '#f97316');
+        text('AUMENTAR A PARADA!', b.x + b.w / 2, b.y + 18, 3, on ? '#fde047' : '#fb923c', 'center');
+      } else {
+        pbox(b, on ? '#4c0519' : '#14060b', on ? '#fda4af' : '#e11d48');
+        text(`REROLL${G.rerolls ? ' #' + (G.rerolls + 1) : ''}`, b.x + b.w / 2, b.y + 18, 3, on ? '#fecdd3' : '#fb7185', 'center');
+      }
+    });
+    // descrição do botão escolhido (ou do reroll, se ainda se está nas cartas)
+    const cur = pk.row === 1 ? btns[pk.bsel].k : null;
+    if (cur === 'ante') text('NOVO MONSTRO · CÂMARA MAIS LARGA · DISPARAS PARA BAIXO · PONTOS ×1,5', W / 2, 638, 2, '#fdba74', 'center');
+    else text(`CARTAS NOVAS, MAS OS MONSTROS FICAM MAIS FORTES (VELOCIDADE, DANO OU VIDA)${G.rerolls ? ' · CADA VEZ PIOR' : ''}`, W / 2, 638, 2, cur ? '#fda4af' : '#64748b', 'center');
+    if (pk.buff && pk.buff.t > 0) {
+      ctx.globalAlpha = clamp(pk.buff.t / 30, 0, 1);
+      text(pk.buff.text, W / 2, 212, 3, '#f43f5e', 'center', '#1e1240');
+      ctx.globalAlpha = 1;
     }
-    const hint = touchOn ? (pk.ante ? 'TOCA NUMA CARTA OU NO BOTÃO' : 'TOCA NUMA CARTA PARA A ESCOLHER')
-      : usingPad ? `◀ ▶ ESCOLHE · A CONFIRMA${pk.ante ? ' · ↓ PARA O BOTÃO' : ''}`
-        : `←/→ ESCOLHE · ENTER CONFIRMA${pk.ante ? ' · ↓ OU M PARA O BOTÃO' : ''} (OU CLICA)`;
-    text(hint, W / 2, pk.ante ? 676 : 580, 2, '#94a3b8', 'center');
+    const hint = touchOn ? 'TOCA NUMA CARTA OU NUM BOTÃO'
+      : usingPad ? '◀ ▶ ESCOLHE · A CONFIRMA · ↓ PARA OS BOTÕES'
+        : '←/→ ESCOLHE · ENTER CONFIRMA · ↓ OU M PARA OS BOTÕES (OU CLICA)';
+    text(hint, W / 2, 676, 2, '#94a3b8', 'center');
   }
 
   function drawPause() {
