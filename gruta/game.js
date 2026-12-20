@@ -779,6 +779,11 @@
     if (hasBig('chaos')) { // o dobro dos projéteis, cada um para um lado ao calhas, a sair do centro
       angles = [];
       for (let i = 0; i < offs.length * 2; i++) angles.push(randomAim());
+      // pelo menos um tiro sai sempre a direito na horizontal, para onde se está a olhar
+      // (se se disparou para um lado é esse; senão é para onde a personagem está virada)
+      const cx0 = Math.cos(m.a);
+      const look = Math.abs(cx0) > 0.5 ? Math.sign(cx0) : owner === 'twin' ? -p.facing : p.facing;
+      angles[0] = look > 0 ? 0 : Math.PI;
       const cx = owner === 'twin' ? W - p.x : p.x;
       ox = cx;
       oy = GROUND - 15 * PX;

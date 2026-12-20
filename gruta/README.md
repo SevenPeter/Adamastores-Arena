@@ -95,7 +95,7 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 | Modificador | Efeito |
 |---|---|
 | Dupla Arma | Arma ao calhas de outro Adamastor na outra mão. Com 3 direções (cima, esquerda, direita) dispara para uma das outras duas, ao calhas; depois de aumentar a parada (4 direções) dispara sempre para o lado oposto |
-| Caos | Projéteis a dobrar, cada um sai do centro para um ângulo ao calhas no meio círculo de cima |
+| Caos | Projéteis a dobrar, cada um sai do centro para um ângulo ao calhas no meio círculo de cima; um deles sai sempre a direito na horizontal, para onde estás a olhar |
 | Munição Explosiva | Monstro morto a tiro explode com o tamanho dele (sem reação em cadeia) |
 | Torreta | Torreta no chão que, de vez em quando, dispara a direito para o monstro mais perto |
 | Fonte da Juventude | Aparece de vez em quando: +1 vida e 5 s invencível |
