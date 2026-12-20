@@ -423,6 +423,7 @@
   };
 
   function newGame() {
+    bossMusic.stop();
     AIM.allowBelow = false;
     document.body.classList.remove('ante');
     Object.assign(G, {
@@ -466,6 +467,9 @@
       flashes: [],
       explosions: [],
       portals: [],
+      boss: null,
+      bossDone: false,
+      bossReward: false,
       rings: [],
       deathT: 0,
       flyerT: 60,
@@ -748,6 +752,487 @@
     return { y: DEEP + 60 - (DEEP + 60 - top) * easeInOut(up) + (DEEP + 60 - top) * easeInOut(down), roar: t >= 145 && t < 230 };
   }
 
+
+  // ==================================================================== chefe: Rex Laser (fim do nível 10, 20, 30...)
+  // T-Rex com um laser na cabeça. 500 de vida (×2 no nível 20, ...), barra de vida no topo.
+  // Anda pelo seu lado da gruta; de vez em quando carrega o laser (linha de mira vermelha) e dispara.
+  // Aos 66% e 33% de vida liga os propulsores, voa (invencível) e aterra onde estás: foge para o lado!
+  // Extras: entrada com rugido, sombra no chão onde vai aterrar, onda de choque e 2 rastejantes
+  // a cada aterragem, fúria abaixo de 33% (laser mais frequente e a varrer), recompensa grande.
+  const BOSS_EVERY = 10;
+  const BOSS_HP = 500;
+  const REX_PAL = { o: '#052e16', g: '#22c55e', b: '#bbf7d0', s: '#a3e635', w: '#f8fafc', k: '#0b0f0a', e: '#ef4444', c: '#e2e8f0', m: '#94a3b8', d: '#475569', l: '#f43f5e' };
+  const REX_ROWS = [
+    [
+      '........................................ooo.............',
+      '......................................oommmooooooooooo..',
+      '.....................................ommmmmmmmmmmmmmllo.',
+      '.....................................omdddddmmmmmmmmllo.',
+      '.................................ooooommmmmmmooooooooo..',
+      '................................ogggggggggggggggggggo...',
+      '..............................oogggggggggggggggggggggo..',
+      '.............................osoggggggggggggggeegggggo..',
+      '.............................osoggggggggggggggekgggkgo..',
+      '..............................oogggggggggggggggggggggo..',
+      '..............o...o...o...o...oggggggggggggggggggggggo..',
+      '.............oso.oso.oso.oso..oggggggggggggggggggggggo..',
+      '..........o..oso.oso.oso.oso..ogggggggggggggggggggggo...',
+      '.........oso..o...o.ooooogooooogggggwgwgwgwgwgwgwgwo....',
+      '.........oso....oooogggggggggggggggggggggggggggggggo....',
+      '..........oooooogggggggggggggggggggggggggggggggggggo....',
+      '.......ooooggggggggggggggggggggggggggggggggggggggggo....',
+      '...ooooggggggggggggggggggggggggggggggggggggggggggoo.....',
+      'ooogggggggggggggggggggggggggggggggggggooooooooooo.......',
+      'ggggggggggggggggggggggggggggggggggggggo.................',
+      'gggggggggggggggggggggggggggggbggggggggo.................',
+      'ooggggggggggggggggggggggggbbbbbgggggggo.................',
+      '..oooogggggggggggggggggggbbbbbbbbbggggo.................',
+      '......ooooggggggggggggggbbbbbbbbbbbgoogo................',
+      '..........ooogggggggggggbbbbbbbbbbbgo.ogo...............',
+      '.............ooggggggggbbbbbbbbbbbbbo..ogo..............',
+      '...............oggggggggbbbbbbbbbbbo...occo.............',
+      '...............oggggggggbbbbbbbbbbbo....oo..............',
+      '...............ogggggggggbbbbbbbbbo.....................',
+      '...............oggggggggggbbbbbboo......................',
+      '..............oggggggggggggggbgo........................',
+      '...............ogggggggggggoggggo.......................',
+      '...............ogggggggggggoggggo.......................',
+      '...............ogggggggggggoggggo.......................',
+      '................ogggggggggooggggo.......................',
+      '.................ogggggggo.oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '................ooggggggooooggggoooo....................',
+      '...............oggggggggggggggggggggo...................',
+      '...............ogggggggggccgggggggcco...................',
+      '................oooooooooooooooooooo....................'
+    ],
+    [
+      '........................................ooo.............',
+      '......................................oommmooooooooooo..',
+      '.....................................ommmmmmmmmmmmmmllo.',
+      '.....................................omdddddmmmmmmmmllo.',
+      '.................................ooooommmmmmmooooooooo..',
+      '................................ogggggggggggggggggggo...',
+      '..............................oogggggggggggggggggggggo..',
+      '.............................osoggggggggggggggeegggggo..',
+      '.............................osoggggggggggggggekgggkgo..',
+      '..............................oogggggggggggggggggggggo..',
+      '..............o...o...o...o...oggggggggggggggggggggggo..',
+      '.............oso.oso.oso.oso..oggggggggggggggggggggggo..',
+      '..........o..oso.oso.oso.oso..ogggggggggggggggggggggo...',
+      '.........oso..o...o.ooooogooooogggggwgwgwgwgwgwgwgwo....',
+      '.........oso....oooogggggggggggggggggggggggggggggggo....',
+      '..........oooooogggggggggggggggggggggggggggggggggggo....',
+      '.......ooooggggggggggggggggggggggggggggggggggggggggo....',
+      '...ooooggggggggggggggggggggggggggggggggggggggggggoo.....',
+      'ooogggggggggggggggggggggggggggggggggggooooooooooo.......',
+      'ggggggggggggggggggggggggggggggggggggggo.................',
+      'gggggggggggggggggggggggggggggbggggggggo.................',
+      'ooggggggggggggggggggggggggbbbbbgggggggo.................',
+      '..oooogggggggggggggggggggbbbbbbbbbggggo.................',
+      '......ooooggggggggggggggbbbbbbbbbbbgoogo................',
+      '..........ooogggggggggggbbbbbbbbbbbgo.ogo...............',
+      '.............ooggggggggbbbbbbbbbbbbbo..ogo..............',
+      '...............oggggggggbbbbbbbbbbbo...occo.............',
+      '...............oggggggggbbbbbbbbbbbo....oo..............',
+      '...............ogggggggggbbbbbbbbbo.....................',
+      '...............oggggggggggbbbbbboo......................',
+      '..............oggggggggggggggbgo........................',
+      '...............oggggggggggggggo.........................',
+      '...............oggggggggggggggo.........................',
+      '...............oggggggggggggggo.........................',
+      '................ogggggggggggggo.........................',
+      '.................oggggggggggggo.........................',
+      '..................ooggggggggggo.........................',
+      '...................oggggggggggo.........................',
+      '...................oggggggggggo.........................',
+      '...................oggggggggggo.........................',
+      '..................ooggggggggggoooo......................',
+      '.................oggggggggggggggggo.....................',
+      '.................ogggggggggccgggcco.....................',
+      '..................oooooooooooooooo......................'
+    ],
+    [
+      '........................................ooo.............',
+      '......................................oommmooooooooooo..',
+      '.....................................ommmmmmmmmmmmmmllo.',
+      '.....................................omdddddmmmmmmmmllo.',
+      '.................................ooooommmmmmmooooooooo..',
+      '................................ogggggggggggggggggggo...',
+      '..............................oogggggggggggggggggggggo..',
+      '.............................osoggggggggggggggeegggggo..',
+      '.............................osoggggggggggggggekgggkgo..',
+      '..............................oogggggggggggggggggggggo..',
+      '..............o...o...o...o...oggggggggggggggggggggggo..',
+      '.............oso.oso.oso.oso..oggggggggggggggggggggggo..',
+      '..........o..oso.oso.oso.oso..ogggggggggggggggggggggo...',
+      '.........oso..o...o.ooooogooooogggggkwkwkwkwkwkwkwko....',
+      '.........oso....ooooggggggggggggggggkkwkwkwkwkwkwkk.....',
+      '..........oooooogggggggggggggggggggggggggggggggggggo....',
+      '.......ooooggggggggggggggggggggggggggggggggggggggggo....',
+      '...ooooggggggggggggggggggggggggggggggggggggggggggggo....',
+      'oooggggggggggggggggggggggggggggggggggggggggggggggggo....',
+      'gggggggggggggggggggggggggggggggggggggggggggggggggoo.....',
+      'gggggggggggggggggggggggggggggbggggggggooooooooooo.......',
+      'ooggggggggggggggggggggggggbbbbbgggggggo.................',
+      '..oooogggggggggggggggggggbbbbbbbbbggggo.................',
+      '......ooooggggggggggggggbbbbbbbbbbbgoogo................',
+      '..........ooogggggggggggbbbbbbbbbbbgo.ogo...............',
+      '.............ooggggggggbbbbbbbbbbbbbo..ogo..............',
+      '...............oggggggggbbbbbbbbbbbo...occo.............',
+      '...............oggggggggbbbbbbbbbbbo....oo..............',
+      '...............ogggggggggbbbbbbbbbo.....................',
+      '...............oggggggggggbbbbbboo......................',
+      '..............oggggggggggggggbgo........................',
+      '...............ogggggggggggoggggo.......................',
+      '...............ogggggggggggoggggo.......................',
+      '...............ogggggggggggoggggo.......................',
+      '................ogggggggggooggggo.......................',
+      '.................ogggggggo.oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '.................oggggggo..oggggo.......................',
+      '................ooggggggooooggggoooo....................',
+      '...............oggggggggggggggggggggo...................',
+      '...............ogggggggggccgggggggcco...................',
+      '................oooooooooooooooooooo....................'
+    ]
+  ];
+  const REX_W = 56;
+  const REX_H = 44;
+  const flipRows = (rows) => rows.map((r) => [...r].reverse().join(''));
+  // [direção 1 = direita, -1 = esquerda][frame] e as versões brancas (a piscar quando leva um tiro)
+  const REX = { 1: REX_ROWS.map((r) => sprite(r, REX_PAL)), '-1': REX_ROWS.map((r) => sprite(flipRows(r), REX_PAL)) };
+  const REX_WHITE = { 1: REX_ROWS.map((r) => sprite(r, tintPal(REX_PAL, 1, '', true))), '-1': REX_ROWS.map((r) => sprite(flipRows(r), tintPal(REX_PAL, 1, '', true))) };
+  const REX_CY = GROUND - (REX_H / 2) * PX; // centro do sprite com os pés no chão
+  const ZONE = (cx) => [clamp(cx - 170, 250, W - 250), clamp(cx + 170, 250, W - 250)];
+
+  /** Ponta do laser (lente no canhão da cabeça). */
+  const rexLens = (b) => ({ x: b.x + b.dir * (53 - REX_W / 2) * PX, y: b.y - (REX_H / 2 - 2.5) * PX + REX_CY - GROUND });
+
+  function startBoss() {
+    for (const f of G.flyers) killFlyer(f, true);
+    for (const r of G.runners) killRunner(r, true);
+    for (const g of G.gophers) killGopher(g, true);
+    for (const b of G.bolts) cancelBolt(b);
+    G.flyers = []; G.runners = []; G.gophers = []; G.bolts = [];
+    const fromRight = G.player.x < W / 2;
+    const hp = BOSS_HP * Math.max(1, Math.round(G.level / BOSS_EVERY));
+    G.boss = {
+      x: fromRight ? W + 160 : -160, y: GROUND, dir: fromRight ? -1 : 1,
+      hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
+      zone: ZONE(fromRight ? W - 330 : 330), goal: fromRight ? W - 330 : 330,
+      laserT: 200, laser: null, jumps: [0.66, 0.33], jump: null, deadT: 0,
+    };
+    G.banner = { text: 'CHEFE: REX LASER', t: 160 };
+    G.shake = 20;
+    sfx('roar'); sfx('roar2');
+    rumble(0.8, 600);
+    bossMusic.play();
+  }
+
+  const bossInvulnerable = (b) => b.state !== 'fight' || b.hp <= 0;
+  const bossBox = (b) => ({ x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
+  const inBoss = (b, x, y, pad = 0) => { const q = bossBox(b); return x >= q.x0 - pad && x <= q.x1 + pad && y >= q.y0 - pad && y <= q.y1 + pad; };
+
+  /** Um golpe no chefe. Devolve true se o tiro "gastou" (acertou no corpo). */
+  function hurtBoss(dmg, x, y) {
+    const b = G.boss;
+    if (!b || b.hp <= 0) return false;
+    if (bossInvulnerable(b)) { // a voar / a entrar: os tiros fazem faísca
+      if (G.tick % 3 === 0) { burst(x, y, ['#93c5fd', '#ffffff'], 4, 3); sfx('clink'); }
+      return true;
+    }
+    b.hp = Math.max(0, b.hp - dmg);
+    b.hitT = 4;
+    if (G.tick % 2 === 0) burst(x, y, ['#a3e635', '#ffffff', '#22c55e'], 4, 3);
+    if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; bossMusic.stop(); sfx('roar'); G.shake = 30; return true; }
+    // limiares de vida: 66% e 33% -> salto com propulsores
+    if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); startJump(b); }
+    return true;
+  }
+
+  function startJump(b) {
+    const p = G.player;
+    b.state = 'jump';
+    b.laser = null;
+    const tx = clamp(p.x, 250, W - 250); // aterra onde estás: corre!
+    b.jump = { phase: 'ignite', t: 0, x0: b.x, tx, top: GROUND - 300 };
+    sfx('roar2');
+  }
+
+  function bossLaserStart(b) {
+    b.laser = { phase: 'charge', t: 0, a: 0, sweep: 0 };
+    sfx('zap2');
+  }
+
+  function updateBoss() {
+    const b = G.boss;
+    if (!b) return;
+    const p = G.player;
+    b.t++;
+    if (b.hitT > 0) b.hitT--;
+    if (b.shown < b.max) b.shown = Math.min(b.max, b.shown + b.max / 90); // barra a encher na entrada
+    const enraged = b.hp <= b.max * 0.33;
+
+    if (b.state === 'enter') {
+      const dx = b.goal - b.x;
+      b.x += Math.sign(dx) * Math.min(Math.abs(dx), 3);
+      b.walk += 0.12;
+      if (b.t % 22 === 0) { G.shake = Math.max(G.shake, 6); sfx('runner'); }
+      if (Math.abs(dx) < 2 && b.t > 100) { b.state = 'fight'; b.t = 0; b.laserT = 90; }
+      return;
+    }
+    if (b.state === 'dying') {
+      if (b.t % 6 === 0) {
+        const ex = b.x + rnd(-100, 100);
+        const ey = b.y - rnd(20, 170);
+        burst(ex, ey, ['#f97316', '#fde047', '#ffffff', '#22c55e'], 18, 6);
+        flashAt(ex, ey, '#f97316', 160, 10);
+        sfx('popBig');
+        G.shake = Math.max(G.shake, 10);
+      }
+      if (b.t === 130) {
+        burst(b.x, b.y - 90, ['#22c55e', '#a3e635', '#fde047', '#ffffff'], 90, 12);
+        flashAt(b.x, b.y - 90, '#ffffff', 600, 20);
+        G.flash = 14;
+        G.shake = 40;
+        rumble(1, 700);
+        addScore(10000 * Math.max(1, Math.round(G.level / BOSS_EVERY)), b.x, b.y - 200);
+        gainLife('CHEFE DERROTADO! +1 VIDA');
+        G.boss = null;
+        G.bossDone = true;
+        G.bossReward = true; // a escolha a seguir é de modificadores grandes
+        startClear();
+      }
+      return;
+    }
+    if (b.state === 'jump') {
+      const j = b.jump;
+      j.t++;
+      // propulsores: fumo e chamas
+      if (G.tick % 2 === 0) for (const fx of [-22, 14]) G.parts.push({ x: b.x + fx * b.dir * -1 + rnd(-6, 6), y: b.y - 2, vx: rnd(-1, 1), vy: rnd(2, 5), life: 24, color: pick(['#f97316', '#fde047', '#ffffff', '#94a3b8']), size: Math.random() < 0.4 ? 2 : 1, g: 0.05 });
+      if (j.phase === 'ignite') {
+        b.y = GROUND - (j.t % 6 < 3 ? 2 : 0);
+        if (j.t % 8 === 0) sfx('missile');
+        if (j.t >= 45) { j.phase = 'fly'; j.t = 0; }
+      } else if (j.phase === 'fly') {
+        const k = clamp(j.t / 80, 0, 1);
+        b.x = j.x0 + (j.tx - j.x0) * easeInOut(k);
+        b.y = GROUND - Math.sin(k * Math.PI) * (GROUND - j.top);
+        b.dir = Math.sign(j.tx - j.x0) || b.dir;
+        if (j.t % 10 === 0) sfx('missile');
+        if (k >= 1) { // aterragem
+          b.y = GROUND;
+          G.shake = 34;
+          rumble(1, 400);
+          sfx('popBig'); sfx('roar2');
+          burst(b.x, GROUND - 6, ['#6b4f2a', '#a16207', '#fde68a', '#94a3b8'], 50, 9);
+          G.rings.push({ x: b.x, y: GROUND - 10, r: 180, t: 20, max: 20, color: '#fde68a' });
+          if (!p.dead && Math.abs(p.x - b.x) < 130) killPlayer();
+          for (const s of [-1, 1]) { // chama dois rastejantes
+            G.runners.push({ kind: 'runner', x: s < 0 ? 20 : W - 20, dir: -s, speed: 2.5 * rnd(0.9, 1.1), walk: 0, emerge: 30, turnT: 0, r: 30, ...hpFields() });
+          }
+          b.zone = ZONE(b.x);
+          b.goal = b.x;
+          b.state = 'fight';
+          b.t = 0;
+          b.laserT = 70;
+          b.jump = null;
+        }
+      }
+      return;
+    }
+
+    // --- a lutar: anda pela sua zona, de frente para o jogador
+    b.dir = p.x >= b.x ? 1 : -1;
+    if (!b.laser) {
+      if (Math.abs(b.goal - b.x) < 4 || b.t % 180 === 0) b.goal = rnd(b.zone[0], b.zone[1]);
+      const sp = (enraged ? 1.8 : 1.2) * (1 + G.mon.speed);
+      const dx = b.goal - b.x;
+      if (Math.abs(dx) > 2) { b.x += Math.sign(dx) * Math.min(Math.abs(dx), sp); b.walk += 0.1; }
+      if (--b.laserT <= 0) bossLaserStart(b);
+    } else {
+      const L = b.laser;
+      L.t++;
+      const lens = rexLens(b);
+      const want = Math.atan2(GROUND - 40 - lens.y, p.x - lens.x);
+      if (L.phase === 'charge') { // mira a seguir o jogador
+        L.a = want;
+        if (L.t >= (enraged ? 45 : 65)) { L.phase = 'fire'; L.t = 0; sfx('laser'); sfx('roar2'); G.shake = Math.max(G.shake, 10); rumble(0.6, 300); }
+      } else if (L.phase === 'fire') {
+        if (enraged) { // em fúria o raio varre devagar atrás de ti
+          let da = want - L.a;
+          while (da > Math.PI) da -= 2 * Math.PI;
+          while (da < -Math.PI) da += 2 * Math.PI;
+          L.a += clamp(da, -0.008, 0.008);
+        }
+        // acerta no jogador?
+        const ux = Math.cos(L.a);
+        const uy = Math.sin(L.a);
+        const px = p.x - lens.x;
+        const py = GROUND - 45 - lens.y;
+        if (!p.dead && px * ux + py * uy > 0 && Math.abs(py * ux - px * uy) < 26) killPlayer();
+        for (const bo of G.bolts) if (!bo.dead) { const qx = bo.x - lens.x; const qy = bo.y - lens.y; if (Math.abs(qy * ux - qx * uy) < 20) bo.dead = true; }
+        if (G.tick % 3 === 0) { // faíscas onde o raio bate no chão
+          const tHit = uy > 0.05 ? (GROUND - lens.y) / uy : 2000;
+          const hx = lens.x + ux * tHit;
+          if (hx > 0 && hx < W) burst(hx, GROUND - 4, ['#f43f5e', '#fde047', '#ffffff'], 4, 4);
+        }
+        if (L.t >= 42) { b.laser = null; b.laserT = enraged ? rnd(130, 200) : rnd(220, 330); }
+      }
+    }
+    // tocar no T-Rex = morrer
+    if (!p.dead && p.inv <= 0 && Math.abs(p.x - b.x) < 78) killPlayer();
+  }
+
+  // ==================================================================== música do chefe
+  // "Ignis" (Akroasis, a banda do Pedro) ao dobro da velocidade e em 8 bits: audio/rex-boss.mp3
+  // (feito com ffmpeg: atempo=2, mono, 11 025 Hz, amostras de 8 bits). Se o ficheiro não carregar,
+  // toca a música chiptune BOSS_SONG abaixo.
+  const bossMusic = (() => {
+    let el = null;
+    let fallback = false;
+    return {
+      play() {
+        if (fallback) { music.play(BOSS_SONG); return; }
+        try {
+          if (!el) {
+            el = new Audio('audio/rex-boss.mp3');
+            el.loop = true;
+            el.volume = 0.6;
+            el.addEventListener('error', () => { fallback = true; if (G.boss) music.play(BOSS_SONG); });
+          }
+          el.currentTime = 0;
+          const pr = el.play();
+          pr?.catch?.(() => { fallback = true; music.play(BOSS_SONG); });
+        } catch (e) { fallback = true; music.play(BOSS_SONG); }
+      },
+      stop() {
+        if (el) el.pause();
+        music.stop();
+      },
+    };
+  })();
+
+  // ==================================================================== música 8 bits (WebAudio, sem ficheiros)
+  // Canções em texto: cada nota é "NOTA+OITAVA:duração" (duração em semicolcheias), "-" é pausa.
+  // A melodia do Pedro pode substituir BOSS_SONG.lead / .bass sem mexer em mais nada.
+  // speed: 2 = o dobro da velocidade (pedido para a luta com o chefe).
+  const BOSS_SONG = {
+    bpm: 128,
+    speed: 2,
+    // MARCADOR DE POSIÇÃO: melodia original até termos a do Pedro
+    lead: 'E5:2 G5:2 A5:2 G5:2 E5:2 D5:2 E5:4 - :2 E5:2 G5:2 B5:2 A5:2 G5:2 E5:4 ' +
+          'D5:2 E5:2 G5:2 E5:2 D5:2 B4:2 D5:4 - :2 B4:2 D5:2 E5:2 G5:2 A5:2 B5:4 ' +
+          'C6:2 B5:2 A5:2 G5:2 A5:2 G5:2 E5:4 - :2 E5:2 G5:2 A5:2 B5:2 G5:2 E5:4 ' +
+          'D5:2 E5:2 D5:2 B4:2 A4:2 B4:2 D5:2 E5:2 - :4 E5:1 E5:1 E5:2 - :8',
+    bass: 'E2:2 E3:2 E2:2 E3:2 E2:2 E3:2 E2:2 E3:2 C2:2 C3:2 C2:2 C3:2 C2:2 C3:2 C2:2 C3:2 ' +
+          'G2:2 G3:2 G2:2 G3:2 G2:2 G3:2 G2:2 G3:2 D2:2 D3:2 D2:2 D3:2 D2:2 D3:2 D2:2 D3:2',
+    drums: 'k:2 h:2 s:2 h:2 k:2 k:2 s:2 h:2', // k bombo, s tarola, h prato
+  };
+  const NOTE_IDX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+  function parseTrack(str) {
+    return str.trim().split(/\s+/).map((tok) => {
+      const [n, d] = tok.split(':');
+      const dur = +d || 1;
+      if (n === '-' || n === '') return { f: 0, dur };
+      if (/^[ksh]$/.test(n)) return { drum: n, dur };
+      const m = /^([A-G]#?)(\d)$/.exec(n);
+      if (!m) return { f: 0, dur };
+      const midi = 12 * (+m[2] + 1) + NOTE_IDX[m[1]];
+      return { f: 440 * 2 ** ((midi - 69) / 12), dur };
+    });
+  }
+  const music = (() => {
+    let song = null;
+    let tracks = [];
+    let timer = null;
+    let nextT = 0;
+    let gain = null;
+    let noise = null;
+    function blip(type, f, t, len, vol) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g).connect(gain);
+      o.start(t);
+      o.stop(t + len + 0.02);
+    }
+    function drum(kind, t) {
+      if (kind === 'k') { // bombo: seno a descer
+        const o = ac.createOscillator(); const g = ac.createGain();
+        o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+        g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+        o.connect(g).connect(gain); o.start(t); o.stop(t + 0.16);
+        return;
+      }
+      const s = ac.createBufferSource();
+      s.buffer = noise;
+      const f = ac.createBiquadFilter();
+      f.type = kind === 'h' ? 'highpass' : 'bandpass';
+      f.frequency.value = kind === 'h' ? 7000 : 1800;
+      const g = ac.createGain();
+      const len = kind === 'h' ? 0.04 : 0.1;
+      g.gain.setValueAtTime(kind === 'h' ? 0.12 : 0.3, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      s.connect(f).connect(g).connect(gain);
+      s.start(t); s.stop(t + len + 0.02);
+    }
+    function tick() {
+      if (!song || !ac) return;
+      const step = 60 / (song.bpm * song.speed) / 4; // uma semicolcheia
+      while (nextT < ac.currentTime + 0.15) {
+        for (const tr of tracks) {
+          if (tr.wait > 0) { tr.wait--; continue; }
+          const ev = tr.ev[tr.i];
+          tr.i = (tr.i + 1) % tr.ev.length;
+          tr.wait = ev.dur - 1;
+          const len = ev.dur * step * 0.9;
+          if (ev.drum) drum(ev.drum, nextT);
+          else if (ev.f) blip(tr.type, ev.f, nextT, len, tr.vol);
+        }
+        nextT += step;
+      }
+    }
+    return {
+      play(s) {
+        if (!ac) return;
+        this.stop();
+        song = s;
+        if (!noise) {
+          noise = ac.createBuffer(1, ac.sampleRate * 0.2, ac.sampleRate);
+          const d = noise.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        gain = ac.createGain();
+        gain.gain.value = 0.16;
+        gain.connect(ac.destination);
+        tracks = [
+          { ev: parseTrack(s.lead), type: 'square', vol: 0.32 },
+          { ev: parseTrack(s.bass), type: 'triangle', vol: 0.55 },
+          { ev: parseTrack(s.drums), type: 'drum', vol: 1 },
+        ].map((t) => ({ ...t, i: 0, wait: 0 }));
+        nextT = ac.currentTime + 0.05;
+        timer = setInterval(tick, 40);
+        tick();
+      },
+      stop() {
+        if (timer) clearInterval(timer);
+        timer = null;
+        song = null;
+        if (gain) { try { gain.gain.setTargetAtTime(0, ac.currentTime, 0.05); } catch (e) { /* já parou */ } gain = null; }
+      },
+    };
+  })();
+
   // ==================================================================== jogador
   /** Ponta da arma (onde nascem os tiros) para a direção dada.
    *  x/facing permitem usar a mesma conta para o gémeo espelho; len = comprimento da arma. */
@@ -917,6 +1402,7 @@
     G.lives -= 1 + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
     if (G.lives <= 0) {
       G.scene = 'over';
+      bossMusic.stop();
       G.overT = 0;
       if (G.score > G.best) { G.best = G.score; G.newBest = true; store.set('best', G.best); }
       return;
@@ -927,7 +1413,9 @@
     G.runnerT = 200;
     G.gophers = [];
     G.gopherT = 240;
-    Object.assign(p, { x: W / 2, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0 });
+    if (G.boss && G.boss.laser) { G.boss.laser = null; G.boss.laserT = 120; }
+    const safeX = G.boss ? (G.boss.x < W / 2 ? W - 200 : 200) : W / 2; // longe do chefe
+    Object.assign(p, { x: safeX, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0 });
   }
 
   // ==================================================================== tiros do jogador
@@ -1030,6 +1518,7 @@
     for (const f of G.flyers) if (!f.dead && f.phase !== 'enter') consider(f.x, f.y, { x: f.x, y: f.y });
     for (const r of G.runners) if (!r.dead) consider(r.x, GROUND - 30, { x: r.x, y: GROUND - 30 });
     for (const g of G.gophers) if (!g.dead) consider(g.x, g.y, { x: g.x, y: g.y });
+    if (G.boss && G.boss.hp > 0) consider(G.boss.x, G.boss.y - 90, { x: G.boss.x, y: G.boss.y - 90 });
     return best;
   }
 
@@ -1094,6 +1583,11 @@
 
   function shotHits(sh) {
     const pad = sh.pad || 0;
+    if (G.boss && G.boss.hp > 0 && !(sh.hit && sh.hit.has(G.boss)) && inBoss(G.boss, sh.x, sh.y, pad)) {
+      (sh.hit ||= new Set()).add(G.boss);
+      // mísseis e bumerangues são mais lentos: valem 2 no chefe
+      if (hurtBoss(sh.type === 'missile' || sh.type === 'boom' ? 2 : 1, sh.x, sh.y) && spendShot(sh)) return;
+    }
     const test = (e) => !e.dead && !(sh.hit && sh.hit.has(e));
     for (const f of G.flyers) {
       if (!test(f) || !hitsFlyer(sh.x, sh.y, f, pad)) continue;
@@ -1133,6 +1627,10 @@
       return dx * ux + dy * uy >= -back && Math.abs(dy * ux - dx * uy) <= half;
     };
     const zap = (e) => { bm.hit.add(e); damage(e); };
+    if (G.boss && G.boss.hp > 0 && !bm.hit.has(G.boss)) { // o laser atravessa o T-Rex (1 golpe por raio)
+      const bb = G.boss;
+      if (inBeam(bb.x, bb.y - 90, 100, 95 + pad)) { bm.hit.add(bb); hurtBoss(2, bb.x, bb.y - 90); }
+    }
     for (const f of G.flyers) if (!f.dead && !bm.hit.has(f) && inBeam(f.x, f.y, f.r, f.r * 0.7 + BEAM_HALF + pad)) zap(f);
     if (Math.abs(uy) < 0.9) for (const r of G.runners) if (!r.dead && !bm.hit.has(r) && inBeam(r.x, GROUND - 40, 30, 30 + pad)) zap(r);
     for (const g of G.gophers) if (!g.dead && !bm.hit.has(g) && inBeam(g.x, g.y, 30, 26 + BEAM_HALF + pad)) zap(g);
@@ -1158,6 +1656,10 @@
       if (g.dead) continue;
       const d = Math.hypot(g.x - x, g.y - y);
       if (d < bd) { bd = d; best = { x: g.x, y: g.y }; }
+    }
+    if (G.boss && G.boss.hp > 0) {
+      const d = Math.hypot(G.boss.x - x, G.boss.y - 120 - y);
+      if (d < bd) { bd = d; best = { x: G.boss.x, y: G.boss.y - 120 }; }
     }
     return best;
   }
@@ -1220,6 +1722,7 @@
     G.orbA += 0.07;
     for (let i = 0; i < 3; i++) {
       const o = orbPos(i);
+      if (G.boss && G.tick % 20 === i && inBoss(G.boss, o.x, o.y, 6)) hurtBoss(1, o.x, o.y);
       for (const b of G.bolts) if (!b.dead && Math.hypot(b.x - o.x, b.y - o.y) < 18) cancelBolt(b);
       for (const e of allEnemies()) {
         if (e.dead || (e.orbT || 0) > G.tick) continue;
@@ -1261,7 +1764,8 @@
     return cards;
   }
   function openPick() {
-    const big = (G.level + 1) % BIG_EVERY === 0;
+    const big = (G.level + 1) % BIG_EVERY === 0 || G.bossReward;
+    G.bossReward = false;
     const cards = dealCards(big);
     if (!cards.length) { nextLevel(); return; }
     // "Aumentar a parada": a partir do nível 5, até se carregar nele (uma vez por jogo)
@@ -1318,6 +1822,7 @@
 
   function nextLevel() {
     G.level++;
+    G.bossDone = false;
     G.levelKills = 0;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
     G.flyerT = 50;
@@ -1367,7 +1872,7 @@
       if (clicks.length) {
         const c = clicks[clicks.length - 1];
         if (hit(c, BTN_RESUME)) G.paused = false;
-        else if (hit(c, BTN_QUIT)) G.scene = 'title';
+        else if (hit(c, BTN_QUIT)) { G.scene = 'title'; bossMusic.stop(); }
       }
       return;
     }
@@ -1409,21 +1914,22 @@
     // --- monstros (param de aparecer enquanto se festeja o nível limpo)
     if (clearing) {
       if (--G.clearT <= 0) openPick();
-    } else if (--G.flyerT <= 0) {
+    } else if (!G.boss && --G.flyerT <= 0) {
       G.flyerT = d.flyerEvery * rnd(0.7, 1.3);
       if (G.flyers.length < d.maxFlyers) spawnFlyer();
     }
-    if (!clearing && --G.runnerT <= 0) {
+    if (!clearing && !G.boss && --G.runnerT <= 0) {
       G.runnerT = d.runnerEvery * rnd(0.7, 1.4);
       if (!p.dead && G.runners.length < 2 + (G.level >> 1)) spawnRunner();
     }
     G.flyers.forEach(updateFlyer);
-    if (G.ante && !clearing && --G.gopherT <= 0) {
+    if (G.ante && !clearing && !G.boss && --G.gopherT <= 0) {
       G.gopherT = Math.max(150, 420 - G.level * 15) * rnd(0.7, 1.3);
       if (!p.dead && G.gophers.length < 1 + Math.floor(G.level / 4)) spawnGopher();
     }
     G.runners.forEach(updateRunner);
     G.gophers.forEach(updateGopher);
+    updateBoss();
     updateTurret();
     updateFountain();
     updateOrbs();
@@ -1471,7 +1977,10 @@
     G.gophers = G.gophers.filter(alive);
 
     // --- nível limpo: festeja e depois escolhe-se um modificador
-    if (!clearing && G.clearT <= 0 && G.levelKills >= levelQuota(G.level) && !p.dead) startClear();
+    if (!clearing && !G.boss && G.clearT <= 0 && G.levelKills >= levelQuota(G.level) && !p.dead) {
+      if (G.level % BOSS_EVERY === 0 && !G.bossDone) startBoss(); // fim do nível 10, 20...: chefe!
+      else startClear();
+    }
   }
 
   function updateFx() {
@@ -2340,6 +2849,77 @@
     }
   }
 
+  function drawBoss(b) {
+    // sombra onde vai aterrar
+    if (b.jump) {
+      const k = b.jump.phase === 'fly' ? clamp(b.jump.t / 80, 0, 1) : 0;
+      const w = Math.round((30 + 20 * k) * (G.tick % 10 < 5 ? 1 : 0.9));
+      ctx.fillStyle = (G.tick >> 2) & 1 ? '#7f1d1d' : '#dc2626';
+      ctx.globalAlpha = 0.35 + 0.5 * k;
+      for (let x = -w; x <= w; x += 2) dot(snap(b.jump.tx) + x, GG - 1);
+      ctx.globalAlpha = 1;
+      text('!', b.jump.tx, GROUND - 40, 4, '#ef4444', 'center');
+    }
+    const frame = b.state === 'enter' && b.t < 60 ? 2 : b.laser && b.laser.phase === 'fire' ? 2 : b.jump ? 0 : (Math.floor(b.walk * 2) & 1);
+    const white = b.hitT > 0 && (b.hitT & 2);
+    const set = white ? REX_WHITE : REX;
+    if (b.state === 'dying' && (b.t >> 2) & 1) ctx.globalAlpha = 0.6;
+    drawSpr(set[b.dir][frame], b.x, b.y - (REX_H / 2) * PX);
+    ctx.globalAlpha = 1;
+    // propulsores (chamas pixel por baixo dos pés)
+    if (b.jump) {
+      for (const fx of [-22, 14]) {
+        const gx = snap(b.x + fx * -b.dir);
+        const gy = snap(b.y);
+        const len = 3 + ((G.tick >> 1) % 3) + (b.jump.phase === 'fly' ? 4 : 0);
+        for (let i = 0; i < len; i++) {
+          ctx.fillStyle = i < 2 ? '#ffffff' : i < 4 ? '#fde047' : '#f97316';
+          dot(gx, gy + i); if (i < len - 2) { dot(gx - 1, gy + i); dot(gx + 1, gy + i); }
+        }
+      }
+      if (b.state === 'jump') { // escudo enquanto voa (invencível)
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = '#93c5fd';
+        const cx = snap(b.x);
+        const cy = snap(b.y - 90);
+        for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2 + G.tick * 0.05; if (i % 2) dot(cx + Math.round(Math.cos(a) * 30), cy + Math.round(Math.sin(a) * 26)); }
+        ctx.globalAlpha = 1;
+      }
+    }
+    // laser: mira (fina, a piscar) e raio
+    if (b.laser) {
+      const L = b.laser;
+      const lens = rexLens(b);
+      const ux = Math.cos(L.a);
+      const uy = Math.sin(L.a);
+      const m = Math.max(Math.abs(ux), Math.abs(uy));
+      const sx = ux / m;
+      const sy = uy / m;
+      const gx = snap(lens.x);
+      const gy = snap(lens.y);
+      const floor = AIM.allowBelow ? DEEP / PX : GG;
+      if (L.phase === 'charge') {
+        ctx.fillStyle = (G.tick >> 2) & 1 ? '#ef4444' : '#fca5a5';
+        for (let i = 2; i < 400; i += 3) {
+          const cx = gx + Math.round(i * sx); const cy = gy + Math.round(i * sy);
+          if (cx < 0 || cx > GW || cy > floor) break;
+          dot(cx, cy);
+        }
+      } else {
+        const k = 1 - L.t / 42;
+        for (const [size, col] of [[k > 0.2 ? 9 : 5, '#f43f5e'], [k > 0.2 ? 5 : 2, '#ffffff']]) {
+          ctx.fillStyle = col;
+          const o = size >> 1;
+          for (let i = 0; i < 400; i++) {
+            const cx = gx + Math.round(i * sx); const cy = gy + Math.round(i * sy);
+            if (cx < -4 || cx > GW + 4 || cy > floor) break;
+            ctx.fillRect((cx - o) * PX, (cy - o) * PX, size * PX, size * PX);
+          }
+        }
+      }
+    }
+  }
+
   /** Portal: elipse de pixels a rodar (abre à chegada, fecha à saída). */
   function drawPortal(q) {
     const k = q.t / q.max; // 1 -> 0
@@ -2419,6 +2999,19 @@
       glow(f.x, f.y, '#ffffff', f.size * 0.3 * k, 0.6 * k);
     }
     for (const r of G.rings) glow(r.x, r.y, r.color, r.r * 3, 0.5 * (r.t / r.max));
+    if (G.boss && G.boss.laser) {
+      const L = G.boss.laser;
+      const lens = rexLens(G.boss);
+      glow(lens.x, lens.y, '#f43f5e', L.phase === 'charge' ? 60 + L.t * 2 : 200, 0.7);
+      if (L.phase === 'fire') {
+        ctx.save();
+        ctx.globalAlpha = 0.8 * (1 - L.t / 42);
+        ctx.translate(lens.x, lens.y);
+        ctx.rotate(L.a);
+        ctx.drawImage(lineGlowTex('#f43f5e'), 0, -80, 1800, 160);
+        ctx.restore();
+      }
+    }
     for (const q of G.portals) glow(q.x, q.y, '#a78bfa', q.r * 4, 0.45 * (q.t / q.max));
     if (G.fountain) glow(G.fountain.x, GROUND - 30, '#38bdf8', 150, 0.35 + 0.1 * Math.sin(G.tick * 0.2));
     if (hasBig('orbit') && !G.player.dead) for (let i = 0; i < 3; i++) { const o = orbPos(i); glow(o.x, o.y, '#2dd4bf', 64, 0.55); }
@@ -2464,6 +3057,7 @@
       ctx.globalAlpha = 1;
     }
     G.portals.forEach(drawPortal);
+    if (G.boss) drawBoss(G.boss);
     for (const f of G.flyers) { drawFlyer(f); drawPips(f.x, f.y - f.r - 6, f); }
     G.bolts.forEach(drawBolt);
     G.shots.forEach(drawShot);
@@ -2526,10 +3120,31 @@
       text(G.banner.text, W / 2, 220, 8, '#67e8f9', 'center', '#1e1240');
       ctx.globalAlpha = 1;
     }
+    if (G.boss) drawBossBar(G.boss);
     if (G.cut) drawCut();
     else if (G.hintT > 0 && !G.pick) drawDownHint(clamp(G.hintT / 40, 0, 1));
     if (G.pick && !G.cut && !G.paused) drawPick();
     if (G.paused) drawPause();
+  }
+
+  function drawBossBar(b) {
+    const bx = 240;
+    const bw = W - 480;
+    const by = 92;
+    text(`REX LASER${b.max > BOSS_HP ? ' ×' + b.max / BOSS_HP : ''}`, W / 2, by - 22, 3, '#a3e635', 'center');
+    ctx.fillStyle = '#0b0f0a';
+    ctx.fillRect(bx - PX, by - PX, bw + 2 * PX, 5 * PX);
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(bx, by, bw, 3 * PX);
+    const k = Math.min(b.hp, b.shown) / b.max;
+    ctx.fillStyle = b.hp <= b.max * 0.33 ? ((G.tick >> 3) & 1 ? '#ef4444' : '#f97316') : '#22c55e';
+    ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, 3 * PX);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, PX);
+    ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
+    for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
+    if (b.state === 'jump') text('INVENCÍVEL', W / 2, by + 22, 2, '#93c5fd', 'center');
+    else text(`${Math.ceil(b.hp)}/${b.max}`, W / 2, by + 22, 2, '#bbf7d0', 'center');
   }
 
   function drawHud() {
@@ -2563,7 +3178,7 @@
     const k = clamp(G.levelKills / q, 0, 1);
     ctx.fillStyle = '#67e8f9';
     ctx.fillRect(0, 48, Math.round((W * k) / PX) * PX, PX);
-    text(`${Math.min(G.levelKills, q)}/${q}`, W / 2, 58, 2, '#67e8f9', 'center');
+    if (!G.boss) text(`${Math.min(G.levelKills, q)}/${q}`, W / 2, 58, 2, '#67e8f9', 'center');
     // modificadores que já temos
     const x0 = touchOn ? 72 : 24;
     let x = x0;
