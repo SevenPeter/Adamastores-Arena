@@ -73,7 +73,7 @@ Enter/A para carregar, ou clicar/tocar). Fica disponível em todas as escolhas s
 
 - A câmara afasta-se (cada pixel da arte passa de 4x4 para 3x3) e aparece o túnel por baixo do chão.
 - Cena: o **Gopher Escavador** (cabeça com duas garras) sobe do chão e ruge. Enter/A ou um toque salta a cena.
-- A partir daí **disparas para baixo** com `M`, `↓` (ou `S`), **A** ou ↓ no D-pad do comando, ou ▼ no telemóvel.
+- A partir daí **disparas para baixo** com `M`, `↓` (ou `S`), **A** ou ↓ no D-pad do comando, ou a puxar o joystick da direita para baixo no telemóvel.
   No comando os botões ficam em losango: Y cima, A baixo, X esquerda, B direita.
 - Os gophers andam no túnel até ficarem por baixo de ti, escavam (a terra salta: é o aviso) e saem com as garras.
   Se estiveres em cima, morres. Valem 300 pontos.
@@ -127,11 +127,11 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 
 | Ação | Teclado | Comando Xbox | Telemóvel |
 |---|---|---|---|
-| Andar | `A`/`D` | Analógico / D-pad | ◀ ▶ à esquerda |
-| Disparar para cima | `↑`, `W`, `Espaço` (ou `I`, `K`) | Y ou A | ▲ |
-| Disparar à esquerda | `←`, `J` (ou `Q`) | X, LB ou LT | ◀ à direita |
-| Disparar à direita | `→`, `L` (ou `E`) | B, RB ou RT | ▶ à direita |
-| Disparar para baixo (depois de aumentar a parada) | `M`, `↓` ou `S` | A, ↓ no D-pad ou analógico direito | ▼ |
+| Andar | `A`/`D` | Analógico / D-pad | Arrastar o dedo na metade esquerda (joystick) |
+| Disparar para cima | `↑`, `W`, `Espaço` (ou `I`, `K`) | Y ou A | Joystick da metade direita para cima |
+| Disparar à esquerda | `←`, `J` (ou `Q`) | X, LB ou LT | Joystick da direita para a esquerda |
+| Disparar à direita | `→`, `L` (ou `E`) | B, RB ou RT | Joystick da direita para a direita |
+| Disparar para baixo (depois de aumentar a parada) | `M`, `↓` ou `S` | A, ↓ no D-pad ou analógico direito | Joystick da direita para baixo |
 | Pausa | `Esc` ou `P` | Menu (☰) | II |
 
 Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado no browser.

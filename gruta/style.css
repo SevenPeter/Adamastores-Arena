@@ -66,24 +66,54 @@ body.touch-on .tfs { display: block; }
 }
 .touch-ui.show { display: block; }
 
-.tgroup {
+.tzone {
   position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 14px;
-  align-items: flex-end;
+  top: 60px;
+  bottom: 0;
+  width: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.tmove { left: max(14px, env(safe-area-inset-left)); }
-.tfire {
-  right: max(14px, env(safe-area-inset-right));
-  display: grid;
-  grid-template-columns: repeat(3, 72px);
-  grid-template-rows: 72px 72px;
-  gap: 8px;
+.tz-move { left: 0; }
+.tz-fire { right: 0; }
+/* Joystick flutuante (posição fixa no ecrã, aparece onde o dedo toca) */
+.tstick {
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border: 4px solid var(--c);
+  background: rgba(12, 14, 32, 0.35);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
 }
-.tfire .f-up { grid-column: 2; grid-row: 1; }
-.tfire .f-left { grid-column: 1; grid-row: 2; }
-.tfire .f-right { grid-column: 3; grid-row: 2; }
+.tstick.on { opacity: 1; }
+.tstick.move { --c: #e2e8f0; }
+.tstick.fire { --c: #67e8f9; }
+.tknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 16px var(--c);
+}
+/* dica fixa de onde ficam os joysticks enquanto não se toca */
+.tz-move::after, .tz-fire::after {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  font: bold 11px ui-monospace, Menlo, Consolas, monospace;
+  color: rgba(226, 232, 240, 0.45);
+}
+.tz-move::after { content: '◀ ARRASTA PARA ANDAR ▶'; left: max(18px, env(safe-area-inset-left)); }
+.tz-fire::after { content: 'ARRASTA PARA DISPARAR ✦'; right: max(18px, env(safe-area-inset-right)); }
 
 .tbtn {
   width: 72px;
@@ -108,8 +138,6 @@ body.touch-on .tfs { display: block; }
 .tbtn small { font-size: 9px; opacity: 0.85; margin-top: 2px; }
 .tbtn.down { background: color-mix(in srgb, var(--c) 55%, transparent); transform: translate(4px, 4px); box-shadow: none; }
 .tbtn.down b { color: #fff; }
-.tmove .tbtn { --c: #e2e8f0; width: 88px; height: 88px; }
-.tfire .tbtn { --c: #67e8f9; }
 .tpause {
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
@@ -119,10 +147,6 @@ body.touch-on .tfs { display: block; }
   --c: #fde047;
 }
 
-@media (max-height: 420px) {
-  .tfire { transform: scale(0.85); transform-origin: bottom right; }
-  .tmove { transform: scale(0.85); transform-origin: bottom left; }
-}
 
 .trotate {
   display: none;
@@ -142,5 +166,3 @@ body.touch-on .tfs { display: block; }
 @media (orientation: portrait) {
   body.touch-on .trotate { display: flex; }
 }
-.tfire .f-down { grid-column: 2; grid-row: 2; display: none; }
-body.ante .tfire .f-down { display: flex; }

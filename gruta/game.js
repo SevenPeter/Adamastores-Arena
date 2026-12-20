@@ -12,7 +12,7 @@
   'use strict';
 
   // ==================================================================== constantes
-  const VERSION = '0.14'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.15'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -355,6 +355,7 @@
     return e;
   }
   function releaseTouch() {
+    for (const r of sticks) r();
     touch.held.clear();
     touchRoot?.querySelectorAll('.tbtn.down').forEach((b) => b.classList.remove('down'));
   }
@@ -387,16 +388,71 @@
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
   }
+  /**
+   * Joystick flutuante: nasce onde o dedo toca e segue o arrasto.
+   * 'move': só conta o eixo horizontal (esquerda / direita).
+   * 'fire': a direção dominante dispara (cima, esquerda, direita e baixo se já houver);
+   *         enquanto o dedo estiver puxado dispara em rajada.
+   */
+  const STICK_R = 56; // raio do joystick em px do ecrã
+  const STICK_DEAD = 14; // zona morta
+  function joystick(zone, kind) {
+    const base = el('div', `tstick ${kind}`, zone);
+    const knob = el('div', 'tknob', base);
+    let id = null;
+    let ox = 0;
+    let oy = 0;
+    let acts = [];
+    const set = (list) => {
+      for (const a of acts) if (!list.includes(a)) touch.held.delete(a);
+      for (const a of list) if (!acts.includes(a)) { touch.held.add(a); touch.tapped.add(a); }
+      acts = list;
+    };
+    const update = (x, y) => {
+      let dx = x - ox;
+      let dy = y - oy;
+      const d = Math.hypot(dx, dy);
+      if (d > STICK_R) { dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (kind === 'move') { set(dx < -STICK_DEAD ? ['left'] : dx > STICK_DEAD ? ['right'] : []); return; }
+      if (d < STICK_DEAD) { set([]); return; }
+      const down = dy > Math.abs(dx);
+      if (down && AIM.allowBelow) set(['down']);
+      else if (-dy > Math.abs(dx) * 0.7) set(['up']); // para cima tem um pouco mais de margem
+      else set([dx < 0 ? 'fl' : 'fr']);
+    };
+    zone.addEventListener('pointerdown', (e) => {
+      if (id !== null) return;
+      e.preventDefault();
+      ensureAudio();
+      id = e.pointerId;
+      try { zone.setPointerCapture(id); } catch (err) { /* sem captura */ }
+      ox = e.clientX;
+      oy = e.clientY;
+      base.style.left = `${ox}px`;
+      base.style.top = `${oy}px`;
+      base.classList.add('on');
+      update(ox, oy);
+    });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) update(e.clientX, e.clientY); });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      set([]);
+      knob.style.transform = '';
+      base.classList.remove('on');
+    };
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+    sticks.push(() => { id = null; set([]); knob.style.transform = ''; base.classList.remove('on'); });
+  }
+  const sticks = [];
+
   function initTouch() {
     touchRoot = el('div', 'touch-ui', document.body);
-    const move = el('div', 'tgroup tmove', touchRoot);
-    touchButton(move, 'left', '◀', 'ANDAR');
-    touchButton(move, 'right', '▶', 'ANDAR');
-    const fire = el('div', 'tgroup tfire', touchRoot);
-    touchButton(fire, 'up', '▲', 'FOGO', 'f-up');
-    touchButton(fire, 'fl', '◀', 'FOGO', 'f-left');
-    touchButton(fire, 'fr', '▶', 'FOGO', 'f-right');
-    touchButton(fire, 'down', '▼', 'FOGO', 'f-down');
+    // Dois joysticks que aparecem onde se põe o dedo: metade esquerda anda, metade direita dispara.
+    joystick(el('div', 'tzone tz-move', touchRoot), 'move');
+    joystick(el('div', 'tzone tz-fire', touchRoot), 'fire');
     touchButton(touchRoot, 'pause', 'II', '', 'tpause');
 
     const corner = el('div', 'tcorner', document.body);
@@ -3295,7 +3351,7 @@
   }
 
   function downHintLines() {
-    return ['DISPARA PARA BAIXO COM M OU ↓', touchOn ? 'TELEMÓVEL: BOTÃO ▼' : 'COMANDO XBOX: A OU ↓ NO D-PAD'];
+    return ['DISPARA PARA BAIXO COM M OU ↓', touchOn ? 'TELEMÓVEL: PUXA O JOYSTICK DA DIREITA PARA BAIXO' : 'COMANDO XBOX: A OU ↓ NO D-PAD'];
   }
   function drawDownHint(a) {
     ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(G.tick * 0.15));
@@ -3461,7 +3517,7 @@
 
     // controlos
     const lines = touchOn
-      ? ['TELEMÓVEL: ◀ ▶ À ESQUERDA PARA ANDAR · ▲ ◀ ▶ À DIREITA PARA DISPARAR']
+      ? ['TELEMÓVEL: ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
       : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
     lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
