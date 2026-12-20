@@ -51,18 +51,36 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.
 
-## Chefe: Rex Laser
+## Chefes
 
-No fim do nível 10 (e do 20, 30...), em vez de passar logo de nível, entra o **Rex Laser**: um T-Rex com um laser na cabeça.
+Há um chefe no fim de cada nível 5, 10, 15...: a **Ptero Rainha** nos níveis 5, 15, 25... e o **Rex Laser** nos 10, 20, 30...
+Os dois tocam a música do chefe e dão a mesma recompensa: +1 vida e a escolha seguinte é de modificadores grandes.
 
-- 500 de vida (1000 no nível 20, ...), com barra de vida no topo e marcas nos 66% e 33%.
+### Ptero Rainha
+
+Um pterodáctilo gigante que marcha pelo céu como uma frota de naves.
+
+- 500 de vida (1000 no nível 15, ...), com barra de vida em baixo.
+- Vai de um lado ao outro e, em cada parede, vira e desce um degrau. Quanto menos vida tem, mais depressa anda.
+  Ao chegar ao degrau mais baixo grita e volta a subir para o topo (nunca chega a tocar no jogador).
+- Larga ovos-bomba a direito para baixo. Abaixo de 33% larga 3 de cada vez, em leque.
+- Põe esquadrões de **Ptero-Crias** (1 de vida, 60 pontos): 6 de cada vez (12 abaixo de 50%). Marcham em bloco,
+  descem um degrau em cada parede e disparam a direito para baixo. As crias ficam por baixo dela e apanham os tiros.
+- Ao morrer: +6 000 pontos (×2 no nível 15, ...).
+
+### Rex Laser
+
+Um T-Rex com um laser na cabeça.
+
+- 1000 de vida (2000 no nível 20, ...), com barra de vida em baixo, marcas nos 66% e 33% e marcas pequenas a cada 10%.
+- A cada **10%** de vida que perde chama reforços: 2 voadores normais e 1 rastejante.
 - Anda pelo seu lado da gruta. Tocar-lhe mata.
 - De vez em quando carrega o laser: primeiro a mira segue-te (pontilhado), depois **tranca** naquele sítio (linha cheia a piscar e um X) e só então dispara lá. Mexe-te!
 - Aos **66%** e **33%** de vida liga os propulsores e voa, **invencível**, para aterrar onde estás: a sombra vermelha
   mostra onde vai cair. Foge para o lado! A aterragem faz uma onda de choque e chama 2 rastejantes.
 - Abaixo de 33% fica furioso: dispara mais vezes e tranca a mira mais depressa.
 - Mísseis e bumerangues tiram 2; o laser tira 2 por raio; o resto tira 1.
-- Ao morrer: +10 000 pontos, +1 vida e a escolha seguinte é de modificadores grandes.
+- Ao morrer: +10 000 pontos (×2 no nível 20, ...).
 - Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits (`audio/rex-boss.mp3`). Se o ficheiro não carregar,
   toca uma música chiptune feita no jogo.
 
@@ -142,7 +160,7 @@ No menu inicial, escreve `dev` no teclado. Escolhes:
 
 - **Nível inicial** de 1 a 20 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
-- **Chefe**: nenhum ou Rex Laser (começa no nível 10 ou 20 e o chefe entra logo).
+- **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 15) ou Rex Laser (nível 10 ou 20). O chefe entra logo.
 
 Os modificadores são escolhidos ao calhas, um por cada nível anterior (grandes nos níveis certos).
 O recorde não é guardado em modo dev.
