@@ -12,6 +12,7 @@
   'use strict';
 
   // ==================================================================== constantes
+  const VERSION = '0.14'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -136,9 +137,11 @@
   function rollHp(L) {
     let hp = 1;
     for (let tier = 1; tier < 20; tier++) {
-      const start = 1 + BIG_EVERY * tier;
+      // 25% mais rápido do que antes: um patamar novo a cada 4 níveis (era 5) e a chance
+      // cresce 5% por nível (era 4%), até 75% (era 60%). 2 de vida a partir do 6, 3 do 10, 4 do 14...
+      const start = 2 + 4 * tier;
       if (L < start) break;
-      if (Math.random() < Math.min(0.6, 0.2 + 0.04 * (L - start))) hp++;
+      if (Math.random() < Math.min(0.75, 0.2 + 0.05 * (L - start))) hp++;
       else break;
     }
     return hp;
@@ -3378,6 +3381,7 @@
     ctx.fillStyle = 'rgba(3,3,8,.75)';
     ctx.fillRect(0, 0, W, H);
     titleText('PAUSA', W / 2, 220, 10, '#fde047', '#f59e0b');
+    text(`V${VERSION}`, W - 16, 64, 2, '#64748b', 'right');
     button(BTN_RESUME, 'CONTINUAR', true);
     button(BTN_QUIT, 'SAIR PARA O INÍCIO', false);
     text('ESC / P / MENU (☰) PARA CONTINUAR', W / 2, 500, 2, '#94a3b8', 'center');
@@ -3424,6 +3428,7 @@
     drawFlyer({ kind: 'small', x: 1130 + Math.sin(t * 0.02) * 40, y: 360 + Math.cos(t * 0.05) * 40 });
 
     titleText('GRUTA DOS ADAMASTORES', W / 2, 44, 7, '#a5f3fc', '#8b5cf6');
+    text(`V${VERSION}`, W - 16, 16, 2, '#64748b', 'right');
     text('ANDA PARA OS LADOS, DISPARA PARA CIMA E PARA OS LADOS. UM TIRO MATA.', W / 2, 120, 2, '#cbd5e1', 'center');
 
     // tabela de pontos

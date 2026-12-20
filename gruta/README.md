@@ -5,6 +5,8 @@ Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript
 
 **Link (GitHub Pages):** https://sevenpeter.github.io/Adamastores-Arena/gruta/
 
+A versão (0.N, onde N é o número do PR) aparece no canto do menu inicial e na pausa.
+
 Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 
 ## Regras
@@ -21,7 +23,7 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
   fina por baixo do topo mostra quanto falta). Ao limpar, a gruta esvazia e escolhes **1 de 3 modificadores**.
   Cada nível novo traz mais monstros e mais tiros.
 - Ao chegar ao **nível 5** (e depois 10, 15...) a escolha é de **modificadores grandes**.
-- A partir do **nível 6** alguns monstros nascem com **2 de vida** (a partir do 11 podem ter 3, do 16 podem ter 4...).
+- A partir do **nível 6** alguns monstros nascem com **2 de vida** (a partir do 10 podem ter 3, do 14 podem ter 4...).
   Quanto mais vida, menos néon: vermelho quente → carmim → vinho → ferro. Cada tiro tira 1 de vida e o monstro
   volta um passo para a cor néon original. Os pontinhos por cima mostram a vida que falta. Valem mais pontos.
 - Às vezes um voador **teletransporta-se**: fecha-se um portal onde estava e abre-se outro onde aparece.
