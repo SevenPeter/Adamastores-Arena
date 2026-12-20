@@ -33,13 +33,24 @@
   };
 
   // Os 5 Adamastores da arena (cores iguais às dos lutadores)
+  // Cada um tem a sua arma, com um padrão de ataque diferente.
   const HEROES = [
-    { id: 'pedro', name: 'Pedro', color: '#3da5ff' },
-    { id: 'filipe', name: 'Filipe', color: '#ff8a00' },
-    { id: 'fabian', name: 'Fabian', color: '#22d3ee' },
-    { id: 'pires', name: 'Pires', color: '#c084fc' },
-    { id: 'tiago', name: 'Tiago', color: '#4ade80' },
+    { id: 'pedro', name: 'Pedro', color: '#3da5ff', weapon: 'blaster' },
+    { id: 'filipe', name: 'Filipe', color: '#ff8a00', weapon: 'shotgun' },
+    { id: 'fabian', name: 'Fabian', color: '#22d3ee', weapon: 'boomerang' },
+    { id: 'pires', name: 'Pires', color: '#c084fc', weapon: 'laser' },
+    { id: 'tiago', name: 'Tiago', color: '#4ade80', weapon: 'missile' },
   ];
+
+  // cool = passos entre disparos (60 passos = 1 s); len = comprimento da arma em pixels da arte
+  const WEAPONS = {
+    blaster: { name: 'Pistola de Raios', desc: 'Normal: um tiro rápido de cada vez', cool: 13, len: 5 },
+    shotgun: { name: 'Caçadeira', desc: '5 balas em arco, mas dispara mais devagar', cool: 36, len: 7 },
+    boomerang: { name: 'Bumerangue', desc: 'Voa rápido, atravessa monstros e volta à mão. Dispara mais devagar', cool: 30, len: 2, max: 2 },
+    laser: { name: 'Laser da Justiça', desc: 'Raio que atravessa tudo numa linha até ao fim da gruta', cool: 34, len: 5 },
+    missile: { name: 'Mísseis Teleguiados', desc: 'Lentos, mas vão atrás do monstro mais perto', cool: 24, len: 6 },
+  };
+  const weaponOf = (hero) => WEAPONS[hero.weapon];
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -71,6 +82,11 @@
     level: [300, 1200, 0.5, 'square', 0.06],
     select: [520, 760, 0.06, 'square', 0.05],
     clink: [2200, 1800, 0.05, 'sine', 0.06],
+    shotgun: [220, 40, 0.22, 'sawtooth', 0.12],
+    boom: [500, 900, 0.12, 'triangle', 0.07],
+    catch: [900, 1300, 0.06, 'square', 0.04],
+    laser: [1800, 200, 0.28, 'sawtooth', 0.07],
+    missile: [200, 600, 0.25, 'square', 0.06],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
@@ -300,6 +316,7 @@
       speedBlink: 0,
       player: { x: W / 2, facing: 1, walk: 0, vx: 0, cool: 0, aim: null, aimT: 0, inv: 120, dead: false },
       shots: [],
+      beams: [],
       bolts: [],
       flyers: [],
       runners: [],
@@ -487,26 +504,62 @@
   }
 
   // ==================================================================== jogador
+  /** Ponta da arma (onde nascem os tiros) para a direção dada. */
+  function muzzle(dir) {
+    const p = G.player;
+    const len = weaponOf(HEROES[G.hero]).len;
+    if (dir === 'up') return { x: p.x + p.facing * 4 * PX + PX / 2, y: GROUND - (22 + len) * PX, a: -Math.PI / 2 };
+    const s = dir === 'left' ? -1 : 1;
+    return { x: p.x + s * (7 + len) * PX, y: GROUND - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
+  }
+
+  const boomsOut = () => G.shots.filter((s) => s.type === 'boom').length;
+
   function fire(dir) {
     const p = G.player;
-    p.cool = 13;
+    const hero = HEROES[G.hero];
+    const wpn = weaponOf(hero);
+    if (hero.weapon === 'boomerang' && boomsOut() >= wpn.max) return;
+    p.cool = wpn.cool;
     p.aim = dir;
-    p.aimT = 14;
-    let x;
-    let y;
-    if (dir === 'up') {
-      x = p.x + p.facing * 4 * PX;
-      y = GROUND - 27 * PX;
-      G.shots.push({ x, y: y - 8, vx: 0, vy: -15 });
-    } else {
-      const s = dir === 'left' ? -1 : 1;
-      p.facing = s;
-      x = p.x + s * 12 * PX;
-      y = GROUND - 15 * PX + PX / 2;
-      G.shots.push({ x: x + s * 8, y, vx: s * 16, vy: 0 });
+    p.aimT = Math.max(14, Math.min(wpn.cool, 24));
+    if (dir !== 'up') p.facing = dir === 'left' ? -1 : 1;
+    const m = muzzle(dir);
+    const ux = Math.cos(m.a);
+    const uy = Math.sin(m.a);
+    let flash = 120;
+    switch (hero.weapon) {
+      case 'blaster': // normal: um tiro rápido
+        G.shots.push({ type: 'bolt', x: m.x + ux * 8, y: m.y + uy * 8, vx: ux * 16, vy: uy * 16 });
+        sfx('shoot');
+        break;
+      case 'shotgun': // 5 balas em arco (de -24° a +24°)
+        for (let k = -2; k <= 2; k++) {
+          const a = m.a + k * 0.21;
+          const v = rnd(12.5, 14);
+          G.shots.push({ type: 'pellet', x: m.x, y: m.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 46 });
+        }
+        flash = 170;
+        sfx('shotgun');
+        rumble(0.25, 60);
+        break;
+      case 'boomerang': // sai muito rápido, trava, e volta à mão; atravessa monstros
+        G.shots.push({ type: 'boom', x: m.x, y: m.y, vx: ux * 21, vy: uy * 21, back: false, spin: 0, hit: new Set(), t: 0 });
+        flash = 80;
+        sfx('boom');
+        break;
+      case 'laser': // raio instantâneo de uma ponta à outra
+        G.beams.push({ up: dir === 'up', x: m.x, y: m.y, s: Math.sign(ux) || 1, t: 12, max: 12 });
+        flash = 160;
+        sfx('laser');
+        rumble(0.2, 80);
+        break;
+      case 'missile': // míssil teleguiado
+        G.shots.push({ type: 'missile', x: m.x, y: m.y, a: m.a, v: 5, life: 130, front: [ux, uy] });
+        sfx('missile');
+        break;
     }
-    flashAt(x, y, HEROES[G.hero].color, 120, 9);
-    sfx('shoot');
+    flashAt(m.x, m.y, hero.color, flash, 9);
   }
 
   function killPlayer() {
@@ -541,6 +594,127 @@
     G.runners = [];
     G.runnerT = 200;
     Object.assign(p, { x: W / 2, dead: false, inv: 120, cool: 0, aim: null, vx: 0 });
+  }
+
+  // ==================================================================== tiros do jogador
+  function killFlyer(f) {
+    f.dead = true;
+    addScore(MONSTERS[f.kind].points, f.x, f.y - 30);
+    const cols = f.kind === 'small' ? ['#fde047', '#f0abfc', '#fff'] : f.kind === 'medusa' ? ['#34d399', '#a7f3d0', '#fff'] : ['#67e8f9', '#a78bfa', '#fff'];
+    burst(f.x, f.y, cols, f.kind === 'small' ? 18 : 28);
+    flashAt(f.x, f.y, cols[0], f.kind === 'small' ? 120 : 170, 10);
+    sfx(f.kind === 'small' ? 'pop' : 'popBig');
+    rumble(0.3, 80);
+  }
+  function killRunner(r) {
+    r.dead = true;
+    addScore(MONSTERS.runner.points, r.x, GROUND - 80);
+    burst(r.x, GROUND - 25, ['#f97316', '#dc2626', '#fde68a'], 22);
+    flashAt(r.x, GROUND - 25, '#f97316', 150, 10);
+    sfx('runner');
+    rumble(0.35, 90);
+  }
+  function cancelBolt(b) {
+    b.dead = true;
+    burst(b.x, b.y, [b.color, '#fff'], 6, 3);
+    flashAt(b.x, b.y, b.color, 70, 6);
+    sfx('clink');
+  }
+  const hitsFlyer = (x, y, f) => Math.abs(x - f.x) <= f.r && Math.abs(y - f.y) <= f.r * 0.8;
+  const hitsRunner = (x, y, r) => Math.abs(x - r.x) <= 30 && y > GROUND - 64;
+
+  /** Monstro mais perto à frente do míssil (no meio-plano para onde foi disparado). */
+  function missileTarget(m) {
+    let best = null;
+    let bd = Infinity;
+    const consider = (x, y, o) => {
+      const dx = x - m.x;
+      const dy = y - m.y;
+      if (dx * m.front[0] + dy * m.front[1] <= 0) return;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = o; }
+    };
+    for (const f of G.flyers) if (!f.dead && f.phase !== 'enter') consider(f.x, f.y, { x: f.x, y: f.y });
+    for (const r of G.runners) if (!r.dead) consider(r.x, GROUND - 30, { x: r.x, y: GROUND - 30 });
+    return best;
+  }
+
+  function moveShot(sh, p) {
+    if (sh.type === 'boom') {
+      sh.t++;
+      sh.spin += 0.45;
+      if (!sh.back) { // trava até parar e depois volta
+        const v = Math.hypot(sh.vx, sh.vy);
+        const nv = Math.max(0, v - 0.6);
+        if (nv <= 0.5) sh.back = true;
+        else { sh.vx *= nv / v; sh.vy *= nv / v; }
+      } else {
+        if (p.dead) { sh.dead = true; return; }
+        const hx = p.x + p.facing * 6 * PX;
+        const hy = GROUND - 13 * PX;
+        const dx = hx - sh.x;
+        const dy = hy - sh.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = Math.min(22, Math.hypot(sh.vx, sh.vy) + 0.9);
+        sh.vx = (dx / d) * sp;
+        sh.vy = (dy / d) * sp;
+        if (d < 26) { sh.dead = true; sfx('catch'); return; } // apanhado!
+      }
+      sh.x += sh.vx;
+      sh.y += sh.vy;
+      return;
+    }
+    if (sh.type === 'missile') {
+      const tg = missileTarget(sh);
+      if (tg) {
+        let da = Math.atan2(tg.y - sh.y, tg.x - sh.x) - sh.a;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        sh.a += clamp(da, -0.09, 0.09);
+      }
+      sh.v = Math.min(11, sh.v + 0.25);
+      sh.vx = Math.cos(sh.a) * sh.v;
+      sh.vy = Math.sin(sh.a) * sh.v;
+      if (G.tick % 2 === 0) G.parts.push({ x: sh.x - sh.vx * 1.5, y: sh.y - sh.vy * 1.5, vx: rnd(-0.4, 0.4), vy: rnd(-0.6, 0), life: 22, color: pick(['#94a3b8', '#64748b', '#f97316']), size: 1, g: -0.02 });
+    }
+    sh.x += sh.vx;
+    sh.y += sh.vy;
+    if (sh.life !== undefined && --sh.life <= 0) sh.dead = true;
+    if (sh.y > GROUND - 2) { // bala no chão
+      sh.dead = true;
+      burst(sh.x, GROUND - 4, ['#fde68a', '#94a3b8'], 4, 2);
+    }
+    if (sh.y < -20 || sh.x < -20 || sh.x > W + 20) sh.dead = true;
+  }
+
+  function shotHits(sh) {
+    const pierce = sh.type === 'boom';
+    for (const f of G.flyers) {
+      if (f.dead || (pierce && sh.hit.has(f)) || !hitsFlyer(sh.x, sh.y, f)) continue;
+      killFlyer(f);
+      if (!pierce) { sh.dead = true; if (sh.type === 'missile') flashAt(sh.x, sh.y, '#f97316', 140, 9); return; }
+      sh.hit.add(f);
+    }
+    for (const r of G.runners) {
+      if (r.dead || (pierce && sh.hit.has(r)) || !hitsRunner(sh.x, sh.y, r)) continue;
+      killRunner(r);
+      if (!pierce) { sh.dead = true; if (sh.type === 'missile') flashAt(sh.x, sh.y, '#f97316', 140, 9); return; }
+      sh.hit.add(r);
+    }
+    // um tiro também desfaz um raio dos monstros (o bumerangue continua)
+    for (const b of G.bolts) {
+      if (b.dead || Math.abs(sh.x - b.x) >= 14 || Math.abs(sh.y - b.y) >= 22) continue;
+      cancelBolt(b);
+      if (!pierce) { sh.dead = true; return; }
+    }
+  }
+
+  /** Laser: mata tudo na coluna (para cima) ou na linha (para o lado). */
+  function beamHits(bm) {
+    const inBeam = (x, y, half) => (bm.up ? Math.abs(x - bm.x) <= half && y <= bm.y : (x - bm.x) * bm.s >= -half && Math.abs(y - bm.y) <= half);
+    for (const f of G.flyers) if (!f.dead && inBeam(f.x, f.y, f.r * 0.7 + 6)) killFlyer(f);
+    for (const r of G.runners) if (!r.dead && (bm.up ? false : (r.x - bm.x) * bm.s >= -30)) killRunner(r);
+    for (const b of G.bolts) if (!b.dead && inBeam(b.x, b.y, 12)) cancelBolt(b);
   }
 
   // ==================================================================== passo de jogo
@@ -598,46 +772,10 @@
     G.runners.forEach(updateRunner);
 
     // --- tiros do jogador
-    for (const s of G.shots) {
-      s.x += s.vx;
-      s.y += s.vy;
-      if (s.vy) {
-        for (const f of G.flyers) {
-          if (f.dead || Math.abs(s.x - f.x) > f.r || Math.abs(s.y - f.y) > f.r * 0.8) continue;
-          f.dead = s.dead = true;
-          addScore(MONSTERS[f.kind].points, f.x, f.y - 30);
-          const cols = f.kind === 'small' ? ['#fde047', '#f0abfc', '#fff'] : f.kind === 'medusa' ? ['#34d399', '#a7f3d0', '#fff'] : ['#67e8f9', '#a78bfa', '#fff'];
-          burst(f.x, f.y, cols, f.kind === 'small' ? 18 : 28);
-          flashAt(f.x, f.y, cols[0], f.kind === 'small' ? 120 : 170, 10);
-          sfx(f.kind === 'small' ? 'pop' : 'popBig');
-          rumble(0.3, 80);
-          break;
-        }
-        if (!s.dead) { // um tiro para cima também desfaz um raio
-          for (const b of G.bolts) {
-            if (Math.abs(s.x - b.x) < 14 && Math.abs(s.y - b.y) < 22) {
-              b.dead = s.dead = true;
-              burst(b.x, b.y, [b.color, '#fff'], 6, 3);
-              flashAt(b.x, b.y, b.color, 70, 6);
-              sfx('clink');
-              break;
-            }
-          }
-        }
-      } else {
-        for (const r of G.runners) {
-          if (r.dead || Math.abs(s.x - r.x) > 30) continue;
-          r.dead = s.dead = true;
-          addScore(MONSTERS.runner.points, r.x, GROUND - 80);
-          burst(r.x, GROUND - 25, ['#f97316', '#dc2626', '#fde68a'], 22);
-          flashAt(r.x, GROUND - 25, '#f97316', 150, 10);
-          sfx('runner');
-          rumble(0.35, 90);
-          break;
-        }
-      }
-      if (s.y < -20 || s.x < -20 || s.x > W + 20) s.dead = true;
-    }
+    for (const sh of G.shots) moveShot(sh, p);
+    for (const sh of G.shots) if (!sh.dead) shotHits(sh);
+    for (const bm of G.beams) { bm.t--; if (bm.t > bm.max - 4) beamHits(bm); }
+    G.beams = G.beams.filter((bm) => bm.t > 0);
 
     // --- raios dos voadores
     for (const b of G.bolts) {
@@ -1045,6 +1183,31 @@
     up: { back: [[-2, -12], [-3, -10]], front: [[4, -17], [4, -21]] },
   };
 
+  /** Arma na mão. Q(a, b) pinta um pixel: a = ao longo do cano, b = de lado (para baixo / para a frente). */
+  function drawGun(weapon, up, aimed, ready, Q) {
+    const run = (col, pts) => { ctx.fillStyle = col; for (const [a, b] of pts) Q(a, b); };
+    const span = (a0, a1, b = 0) => { const r = []; for (let a = a0; a <= a1; a++) r.push([a, b]); return r; };
+    const n = (full, short) => (up || aimed ? full : short);
+    if (weapon === 'blaster') {
+      const k = n(5, 3);
+      run('#475569', span(1, k - 1)); run('#1e293b', [[1, 1]]); run('#67e8f9', [[k, 0]]);
+    } else if (weapon === 'shotgun') {
+      const k = n(7, 5);
+      run('#64748b', span(1, k - 1)); run('#92400e', [[2, 1], [3, 1], [0, 1], [-1, 1]]); run('#cbd5e1', [[k, 0]]);
+    } else if (weapon === 'boomerang') {
+      if (!ready) return; // os bumerangues estão no ar
+      run('#f59e0b', [[2, -1], [3, -2], [2, 1], [3, 2]]); run('#fde68a', [[1, 0]]);
+    } else if (weapon === 'laser') {
+      const k = n(5, 4);
+      run('#6d28d9', span(1, k - 1)); run('#7c3aed', [[2, -1], [3, -1]]); run('#4c1d95', [[1, 1]]);
+      run('#a78bfa', [[k, -1], [k, 1]]); run('#f0abfc', [[k, 0]]);
+    } else if (weapon === 'missile') {
+      const k = n(6, 4);
+      run('#3f6212', [...span(0, k - 1), ...span(0, k - 1, 1)]); run('#1e293b', [[1, 2]]);
+      run('#ef4444', [[k, 0], [k, 1]]);
+    }
+  }
+
   /** Desenha um herói com os pés em (x, y) do ecrã. o: { facing, walk, moving, aim } */
   function drawHero(x, y, hero, o) {
     const gx = snap(x);
@@ -1073,19 +1236,10 @@
     P(-2, -22); P(2, -22); P(-2, -18); P(2, -18);
     for (let yy = -21; yy <= -19; yy++) { P(-3, yy); P(3, yy); }
 
-    // braço da frente e arma de raios
+    // braço da frente e a arma de cada um
     L(sh, arms.front[0]); L(arms.front[0], arms.front[1]);
     const [hx, hy] = arms.front[1];
-    if (o.aim === 'up') {
-      ctx.fillStyle = '#475569'; for (let i = 1; i <= 4; i++) P(hx, hy - i);
-      ctx.fillStyle = '#1e293b'; P(hx + 1, hy - 1);
-      ctx.fillStyle = '#67e8f9'; P(hx, hy - 5);
-    } else {
-      const n = o.aim ? 5 : 3;
-      ctx.fillStyle = '#475569'; for (let i = 1; i < n; i++) P(hx + i, hy);
-      ctx.fillStyle = '#1e293b'; P(hx + 1, hy + 1);
-      ctx.fillStyle = '#67e8f9'; P(hx + n, hy);
-    }
+    drawGun(hero.weapon, o.aim === 'up', !!o.aim, o.ready !== false, (a, b) => P(hx + (o.aim === 'up' ? b : a), hy + (o.aim === 'up' ? -a : b)));
 
     // acessórios de cada um (os mesmos da arena)
     if (hero.id === 'pedro') { // óculos e gravata
@@ -1244,15 +1398,62 @@
     dot(snap(b.x), snap(b.y));
   }
 
+  // Bumerangue a rodar: 4 posições do "V" (rodado 90° de cada vez)
+  const BOOM_PTS = [[-1, 0], [0, -1], [1, -2], [0, 1], [1, 2]];
   function drawShot(s) {
     const gx = snap(s.x);
     const gy = snap(s.y);
-    ctx.fillStyle = HEROES[G.hero].color;
-    if (s.vy) { dot(gx, gy + 3); dot(gx, gy + 4); }
-    else { dot(gx - 3 * Math.sign(s.vx), gy); dot(gx - 4 * Math.sign(s.vx), gy); }
-    ctx.fillStyle = '#ffffff';
-    if (s.vy) for (let i = 0; i < 3; i++) dot(gx, gy + i);
-    else for (let i = 0; i < 3; i++) dot(gx - i * Math.sign(s.vx), gy);
+    if (s.type === 'boom') {
+      const k = Math.floor(s.spin) & 3;
+      BOOM_PTS.forEach(([x, y], i) => {
+        let [rx, ry] = [x, y];
+        for (let j = 0; j < k; j++) [rx, ry] = [-ry, rx];
+        ctx.fillStyle = i === 0 ? '#fde68a' : '#f59e0b';
+        dot(gx + rx, gy + ry);
+      });
+      return;
+    }
+    const v = Math.hypot(s.vx, s.vy) || 1;
+    const ux = s.vx / v;
+    const uy = s.vy / v;
+    const at = (i) => dot(snap(s.x - ux * i * PX), snap(s.y - uy * i * PX));
+    if (s.type === 'missile') {
+      ctx.fillStyle = (G.tick >> 1) & 1 ? '#fde047' : '#f97316'; at(3);
+      ctx.fillStyle = '#475569'; at(2);
+      ctx.fillStyle = '#94a3b8'; at(1);
+      ctx.fillStyle = '#ef4444'; at(0);
+      return;
+    }
+    const c = HEROES[G.hero].color;
+    if (s.type === 'pellet') {
+      ctx.fillStyle = c; at(1);
+      ctx.fillStyle = '#ffffff'; at(0);
+      return;
+    }
+    ctx.fillStyle = c; at(3); at(4);
+    ctx.fillStyle = '#ffffff'; at(0); at(1); at(2);
+  }
+
+  /** Laser: coluna (para cima) ou linha (para o lado) de pixels, a ficar mais fina. */
+  function drawBeam(bm) {
+    const k = bm.t / bm.max;
+    const gx = snap(bm.x);
+    const gy = snap(bm.y);
+    const c = HEROES[G.hero].color;
+    const half = k > 0.55 ? 1 : 0;
+    if (bm.up) {
+      ctx.fillStyle = c;
+      ctx.fillRect((gx - half - 1) * PX, 0, (2 * half + 3) * PX, gy * PX);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect((gx - half) * PX, 0, (2 * half + 1) * PX, gy * PX);
+    } else {
+      const x0 = bm.s > 0 ? gx * PX : 0;
+      const w = bm.s > 0 ? W - gx * PX : gx * PX;
+      ctx.fillStyle = c;
+      ctx.fillRect(x0, (gy - half - 1) * PX, w, (2 * half + 3) * PX);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x0, (gy - half) * PX, w, (2 * half + 1) * PX);
+    }
   }
 
   function drawFlashCore(f) {
@@ -1273,7 +1474,25 @@
     ctx.globalCompositeOperation = 'lighter';
     drawCrystals(true);
     const c = HEROES[G.hero].color;
-    for (const s of G.shots) { glow(s.x, s.y + (s.vy ? 6 : 0), c, 70, 0.55); glow(s.x, s.y, '#ffffff', 26, 0.35); }
+    for (const s of G.shots) {
+      if (s.type === 'boom') glow(s.x, s.y, '#f59e0b', 60, 0.35);
+      else if (s.type === 'missile') glow(s.x - s.vx * 2, s.y - s.vy * 2, '#f97316', 70, 0.5);
+      else if (s.type === 'pellet') glow(s.x, s.y, c, 44, 0.5);
+      else { glow(s.x - s.vx * 0.4, s.y - s.vy * 0.4, c, 70, 0.55); glow(s.x, s.y, '#ffffff', 26, 0.35); }
+    }
+    for (const bm of G.beams) { // o laser brilha ao longo de todo o raio
+      const k = bm.t / bm.max;
+      ctx.globalAlpha = 0.6 * k;
+      if (bm.up) {
+        ctx.drawImage(glowTex(c), bm.x - 50 * k, -40, 100 * k, bm.y + 60);
+        ctx.drawImage(glowTex('#ffffff'), bm.x - 16 * k, -40, 32 * k, bm.y + 60);
+      } else {
+        const x0 = bm.s > 0 ? bm.x - 20 : -40;
+        const w = bm.s > 0 ? W - bm.x + 60 : bm.x + 60;
+        ctx.drawImage(glowTex(c), x0, bm.y - 50 * k, w, 100 * k);
+        ctx.drawImage(glowTex('#ffffff'), x0, bm.y - 16 * k, w, 32 * k);
+      }
+    }
     for (const b of G.bolts) glow(b.x - b.vx * 1.5, b.y - b.vy * 1.5, b.color, 64, 0.45);
     for (const f of G.flashes) {
       const k = f.t / f.max;
@@ -1305,10 +1524,13 @@
     for (const f of G.flyers) drawFlyer(f);
     G.bolts.forEach(drawBolt);
     G.shots.forEach(drawShot);
+    G.beams.forEach(drawBeam);
 
     const p = G.player;
     if (!p.dead && !(p.inv > 0 && (G.tick >> 2) % 2)) {
-      drawHero(p.x, GROUND, HEROES[G.hero], { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim: p.aimT > 0 ? p.aim : null });
+      const hero = HEROES[G.hero];
+      const ready = hero.weapon !== 'boomerang' || boomsOut() < weaponOf(hero).max;
+      drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim: p.aimT > 0 ? p.aim : null, ready });
     }
 
     for (const q of G.parts) {
@@ -1417,14 +1639,18 @@
       drawHero(b.x + b.w / 2 - 4, b.y + 116, h, { facing: 1, walk: t * 0.1, moving: sel && !aim, aim });
       text(h.name, b.x + b.w / 2, b.y + b.h - 26, 2, sel ? h.color : '#cbd5e1', 'center');
     });
+    const hero = HEROES[G.hero];
+    const wpn = weaponOf(hero);
+    text(`ARMA: ${wpn.name}`, W / 2, 496, 3, hero.color, 'center');
+    text(wpn.desc, W / 2, 528, 2, '#e2e8f0', 'center');
 
     // controlos
     const lines = touchOn
       ? ['TELEMÓVEL: ◀ ▶ À ESQUERDA PARA ANDAR · ▲ ◀ ▶ À DIREITA PARA DISPARAR']
       : ['TECLADO: A/D OU ←/→ ANDA · W, ↑ OU ESPAÇO DISPARA PARA CIMA · J À ESQUERDA · L À DIREITA · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
-    lines.forEach((l, i) => text(l, W / 2, 508 + i * 22, 2, '#cbd5e1', 'center'));
-    if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, W / 2, 556, 2, '#4ade80', 'center');
+    lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
+    if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
     button(BTN_PLAY, 'JOGAR', (t >> 4) % 2 === 0);
     text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER' : '←/→ ESCOLHE · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
     if (G.best) text(`RECORDE: ${G.best}`, W / 2, 696, 2, '#fde047', 'center');
