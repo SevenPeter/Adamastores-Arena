@@ -1,12 +1,14 @@
-// Entrada: teclado, comandos Xbox (Gamepad API) e rato. Só 1 jogador (por agora).
+// Entrada: teclado, comandos Xbox (Gamepad API), rato e ecrã tátil. Só 1 jogador (por agora).
 //
-// Dispositivos: 'ks' = teclado (várias teclas para a mesma ação), 'p0'..'p3' = comandos.
+// Dispositivos: 'ks' = teclado (várias teclas para a mesma ação), 'tc' = controlos táteis
+// (ver touch.js), 'p0'..'p3' = comandos.
 // Qualquer um deles controla o jogador; manda o último que carregou num botão.
 
 import { W, H } from './config.js';
 import { ensureAudio } from './audio.js';
+import { touch } from './touch.js';
 
-export const DEVICES = ['ks', 'p0', 'p1', 'p2', 'p3'];
+export const DEVICES = ['ks', 'tc', 'p0', 'p1', 'p2', 'p3'];
 export const ACTIONS = ['jump', 'atk', 'sp1', 'sp2', 'ult', 'interact'];
 
 const KEYMAP = {
@@ -86,12 +88,14 @@ export function initMouse(canvas) {
     ensureAudio();
     if (e.button === 0) pendingClick = true;
   });
-  canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
+  // Num toque o dedo "sai" logo a seguir a carregar: não esquecer onde tocou antes de o jogo ler o clique.
+  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') mouse.inside = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 // ---------------------------------------------------------------- leitura
 let pads = [];
+let touchTapped = new Set();
 
 function readDevice(dev) {
   const s = { ...EMPTY };
@@ -100,6 +104,17 @@ function readDevice(dev) {
     for (const k in KEYMAP) s[k] = KEYMAP[k].some(isDown);
     s.x = (s.right ? 1 : 0) - (s.left ? 1 : 0);
     s.y = (s.down ? 1 : 0) - (s.up ? 1 : 0);
+    return s;
+  }
+
+  if (dev === 'tc') {
+    for (const k of [...ACTIONS, 'block']) s[k] = touch.held.has(k) || touchTapped.has(k);
+    s.x = touch.x;
+    s.y = touch.y;
+    s.left = s.x < -0.5;
+    s.right = s.x > 0.5;
+    s.up = s.y < -0.5;
+    s.down = s.y > 0.6;
     return s;
   }
 
@@ -143,6 +158,8 @@ export function poll() {
   pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
   tappedNow = tapped;
   tapped = new Set();
+  touchTapped = new Set(touch.tapped);
+  touch.tapped.clear();
   for (const d of DEVICES) {
     prev[d] = cur[d] || EMPTY;
     cur[d] = readDevice(d);

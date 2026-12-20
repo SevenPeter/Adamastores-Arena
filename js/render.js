@@ -4,6 +4,7 @@ import { G } from './state.js';
 import { W, H, GROUND, PLATFORMS, SIDE_COLORS, FONT, IMPACT, clamp, lerp, rnd } from './config.js';
 import { hurtbox, pendingDamage, has, STATUS_LABELS } from './combat.js';
 import { FIGHT_HINT } from './input.js';
+import { touchOn } from './touch.js';
 import { drawPet } from './npc.js';
 import { drawFighter, drawPaper, drawHeart } from './draw-fighter.js';
 import { drawArenaProps, sexismReasons } from './arena.js';
@@ -510,8 +511,8 @@ export function drawArena(ctx) {
   drawHud(ctx);
   drawCutIn(ctx);
   drawBanners(ctx);
-  // ajuda de teclas no fundo do ecrã (imagem fixa)
-  ctx.drawImage(sprite('fighthint', W, 26, 0, (g) => {
+  // ajuda de teclas no fundo do ecrã (imagem fixa); no telemóvel os botões já dizem o que fazem
+  if (!touchOn) ctx.drawImage(sprite('fighthint', W, 26, 0, (g) => {
     g.fillStyle = 'rgba(0,0,0,.55)';
     g.fillRect(0, 0, W, 26);
     text(g, FIGHT_HINT, W / 2, 18, 12, '#cbd5e1', 'center', '600');
