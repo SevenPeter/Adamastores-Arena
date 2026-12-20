@@ -49,6 +49,21 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.
 
+## Chefe: Rex Laser
+
+No fim do nível 10 (e do 20, 30...), em vez de passar logo de nível, entra o **Rex Laser**: um T-Rex com um laser na cabeça.
+
+- 500 de vida (1000 no nível 20, ...), com barra de vida no topo e marcas nos 66% e 33%.
+- Anda pelo seu lado da gruta. Tocar-lhe mata.
+- De vez em quando carrega o laser (linha de mira vermelha a seguir-te) e dispara um raio grosso.
+- Aos **66%** e **33%** de vida liga os propulsores e voa, **invencível**, para aterrar onde estás: a sombra vermelha
+  mostra onde vai cair. Foge para o lado! A aterragem faz uma onda de choque e chama 2 rastejantes.
+- Abaixo de 33% fica furioso: dispara mais vezes e o raio vai varrendo atrás de ti.
+- Mísseis e bumerangues tiram 2; o laser tira 2 por raio; o resto tira 1.
+- Ao morrer: +10 000 pontos, +1 vida e a escolha seguinte é de modificadores grandes.
+- Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits (`audio/rex-boss.mp3`). Se o ficheiro não carregar,
+  toca uma música chiptune feita no jogo.
+
 ## Aumentar a parada
 
 Depois de limpar o nível 5, o ecrã de escolha mostra também o botão **AUMENTAR A PARADA!** (↓ ou M para lá chegar,
