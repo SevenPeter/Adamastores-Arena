@@ -1,9 +1,9 @@
 # Gruta dos Adamastores
 
-Atirador de caverna para 1 jogador, com os Adamastores da arena (Pedro, Filipe, Fabian, Pires e Tiago).
+Atirador de caverna para 1 jogador, em pixel art, com os Adamastores da arena (Pedro, Filipe, Fabian, Pires e Tiago).
 Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript puro, sem dependências.
 
-**Link (GitHub Pages):** `https://sevenpeter.github.io/adamastores-arena/gruta/`
+**Link (GitHub Pages):** https://sevenpeter.github.io/Adamastores-Arena/gruta/
 
 Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 
@@ -12,14 +12,19 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 - Estás no fundo de uma gruta: só andas para a esquerda e para a direita, e disparas para cima ou para os lados.
 - Do teto descem voadores, uns mais rápidos, outros mais lentos, com padrões de voo diferentes. Disparam raios
   para baixo, mas nunca te tocam. Se um raio te acertar, morres. (Um tiro para cima também desfaz um raio.)
+- A **Medusa Elétrica** brilha antes de disparar e larga dois raios na diagonal (baixo-esquerda e baixo-direita):
+  mesmo por baixo dela estás a salvo, ao lado não.
 - Das grutas da esquerda e da direita saem rastejantes que correm até ti. Se te tocarem antes de os matares, morres.
 - Um tiro mata qualquer monstro.
-- 3 vidas, vida extra a cada 20 000 pontos, a dificuldade sobe a cada 10 000 pontos.
+- 3 vidas, vida extra a cada 20 000 pontos.
+- A cada 10 000 pontos sobe o nível: mais monstros e mais tiros.
+- Os monstros ficam 1% mais rápidos a cada 20 segundos de jogo (aparece no topo: VELOCIDADE +N%).
 
 | Monstro | Pontos |
 |---|---|
 | Trovejante Grande (voador grande) | 115 |
 | Faísca Pequena (voador pequeno) | 165 |
+| Medusa Elétrica (dispara na diagonal) | 250 |
 | Rastejante (sai das grutas laterais) | 200 |
 
 ## Controlos
