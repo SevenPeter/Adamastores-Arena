@@ -55,10 +55,10 @@ No fim do nível 10 (e do 20, 30...), em vez de passar logo de nível, entra o *
 
 - 500 de vida (1000 no nível 20, ...), com barra de vida no topo e marcas nos 66% e 33%.
 - Anda pelo seu lado da gruta. Tocar-lhe mata.
-- De vez em quando carrega o laser (linha de mira vermelha a seguir-te) e dispara um raio grosso.
+- De vez em quando carrega o laser: primeiro a mira segue-te (pontilhado), depois **tranca** naquele sítio (linha cheia a piscar e um X) e só então dispara lá. Mexe-te!
 - Aos **66%** e **33%** de vida liga os propulsores e voa, **invencível**, para aterrar onde estás: a sombra vermelha
   mostra onde vai cair. Foge para o lado! A aterragem faz uma onda de choque e chama 2 rastejantes.
-- Abaixo de 33% fica furioso: dispara mais vezes e o raio vai varrendo atrás de ti.
+- Abaixo de 33% fica furioso: dispara mais vezes e tranca a mira mais depressa.
 - Mísseis e bumerangues tiram 2; o laser tira 2 por raio; o resto tira 1.
 - Ao morrer: +10 000 pontos, +1 vida e a escolha seguinte é de modificadores grandes.
 - Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits (`audio/rex-boss.mp3`). Se o ficheiro não carregar,
@@ -100,7 +100,7 @@ Pequenos (acumulam):
 | +1 Projétil | Mais um tiro em leque. O leque tem 10° por cada projétil extra, com os tiros a 10° uns dos outros: 1 extra = 85° e 95°; 5 extras = 65°, 75°, 85°, 95°, 105°, 115°. Nunca dispara abaixo da horizontal: o leque roda para cima. A caçadeira ganha balas e abre +5° de cada lado; o laser abre o raio do meio. |
 | Regeneração | +1 vida a cada 100 mortes (2 = a cada 50, 3 = a cada 34...) |
 | Gatilho Leve | Dispara 15% mais depressa |
-| Botas da Gruta | Anda 15% mais depressa |
+| Ricochete | Os tiros fazem ricochete +1 vez no teto e nas paredes (máx. 3) |
 | Perfurantes | Cada tiro atravessa +1 monstro |
 | Balas Gordas | Tiros maiores, mais fáceis de acertar |
 | Escudo de Faíscas | Aguenta 1 golpe; recarrega em 30 s (mais rápido com mais) e no início de cada nível |
@@ -133,3 +133,14 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 | Pausa | `Esc` ou `P` | Menu (☰) | II |
 
 Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado no browser.
+
+## Modo de programador
+
+No menu inicial, escreve `dev` no teclado. Escolhes:
+
+- **Nível inicial** de 1 a 20 (com a parada aumentada, mínimo 5).
+- **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
+- **Chefe**: nenhum ou Rex Laser (começa no nível 10 ou 20 e o chefe entra logo).
+
+Os modificadores são escolhidos ao calhas, um por cada nível anterior (grandes nos níveis certos).
+O recorde não é guardado em modo dev.

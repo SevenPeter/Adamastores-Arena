@@ -105,7 +105,7 @@
     multi: { name: '+1 Projétil', desc: ['mais um tiro em leque', 'cada extra abre +10°'], max: 8, color: '#fde047' },
     regen: { name: 'Regeneração', desc: ['+1 vida a cada', '100 mortes', '(mais: menos mortes)'], max: 4, color: '#4ade80' },
     rate: { name: 'Gatilho Leve', desc: ['disparas 15%', 'mais depressa'], max: 5, color: '#f472b6' },
-    boots: { name: 'Botas da Gruta', desc: ['andas 15% mais', 'depressa'], max: 4, color: '#fb923c' },
+    bounce: { name: 'Ricochete', desc: ['os tiros fazem', 'ricochete +1 vez no', 'teto e nas paredes'], max: 3, color: '#fb923c' },
     pierce: { name: 'Perfurantes', desc: ['cada tiro atravessa', '+1 monstro'], max: 4, color: '#c084fc' },
     fat: { name: 'Balas Gordas', desc: ['tiros maiores:', 'acertam mais fácil'], max: 4, color: '#fca5a5' },
     shield: { name: 'Escudo de Faíscas', desc: ['aguenta 1 golpe', 'recarrega em 30 s', '(mais: mais rápido)'], max: 3, color: '#93c5fd' },
@@ -236,7 +236,16 @@
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
+  // Modo de programador: escrever "dev" no menu inicial.
+  let devBuf = '';
+  let devHero = null;
   addEventListener('keydown', (e) => {
+    if (typeof G !== 'undefined' && G.scene === 'title' && !e.repeat && /^Key[A-Z]$/.test(e.code)) {
+      const ch = e.code.slice(3).toLowerCase();
+      if (ch === 'd') devHero = G.hero; // o D e o E também mudam de herói: repõe-se no fim
+      devBuf = (devBuf + ch).slice(-3);
+      if (devBuf === 'dev' && !G.dev) { G.dev = { row: 0, level: 1, ante: 0, boss: 0 }; if (devHero !== null) G.devHero = devHero; devBuf = ''; }
+    }
     if (!e.repeat) tapped.add(e.code);
     keys[e.code] = true;
     ensureAudio();
@@ -423,6 +432,7 @@
   };
 
   function newGame() {
+    G.devRun = false;
     bossMusic.stop();
     AIM.allowBelow = false;
     document.body.classList.remove('ante');
@@ -1063,14 +1073,10 @@
       const want = Math.atan2(GROUND - 40 - lens.y, p.x - lens.x);
       if (L.phase === 'charge') { // mira a seguir o jogador
         L.a = want;
-        if (L.t >= (enraged ? 45 : 65)) { L.phase = 'fire'; L.t = 0; sfx('laser'); sfx('roar2'); G.shake = Math.max(G.shake, 10); rumble(0.6, 300); }
+        if (L.t >= (enraged ? 30 : 45)) { L.phase = 'lock'; L.t = 0; sfx('select'); sfx('zap2'); }
+      } else if (L.phase === 'lock') { // TRANCA a mira naquele sítio e carrega: tempo para fugir
+        if (L.t >= (enraged ? 30 : 42)) { L.phase = 'fire'; L.t = 0; sfx('laser'); sfx('roar2'); G.shake = Math.max(G.shake, 10); rumble(0.6, 300); }
       } else if (L.phase === 'fire') {
-        if (enraged) { // em fúria o raio varre devagar atrás de ti
-          let da = want - L.a;
-          while (da > Math.PI) da -= 2 * Math.PI;
-          while (da < -Math.PI) da += 2 * Math.PI;
-          L.a += clamp(da, -0.008, 0.008);
-        }
         // acerta no jogador?
         const ux = Math.cos(L.a);
         const uy = Math.sin(L.a);
@@ -1295,7 +1301,7 @@
       ox = cx;
       oy = GROUND - 15 * PX;
     } else angles = fitAim(offs.map((o) => u0 + o));
-    const base = { owner, color, pad, pierce, hit: null };
+    const base = { owner, color, pad, pierce, hit: null, bounce: modN('bounce') };
     switch (wk) {
       case 'blaster': // normal: um tiro rápido
         for (const a of angles) {
@@ -1404,7 +1410,7 @@
       G.scene = 'over';
       bossMusic.stop();
       G.overT = 0;
-      if (G.score > G.best) { G.best = G.score; G.newBest = true; store.set('best', G.best); }
+      if (G.score > G.best && !G.devRun) { G.best = G.score; G.newBest = true; store.set('best', G.best); }
       return;
     }
     // limpa os perigos imediatos e recomeça no meio
@@ -1564,6 +1570,19 @@
     }
     sh.x += sh.vx;
     sh.y += sh.vy;
+    if (sh.bounce > 0) { // Ricochete: bate no teto ou nas paredes e volta
+      let hitWall = false;
+      if (sh.y < 60 && sh.vy < 0) { sh.vy = -sh.vy; hitWall = true; }
+      if ((sh.x < 30 && sh.vx < 0) || (sh.x > W - 30 && sh.vx > 0)) { sh.vx = -sh.vx; hitWall = true; }
+      if (hitWall) {
+        sh.bounce--;
+        sh.hit = null;
+        if (sh.life !== undefined) sh.life = Math.max(sh.life, 30);
+        if (sh.type === 'missile') { sh.a = Math.atan2(sh.vy, sh.vx); sh.front = [Math.cos(sh.a), Math.sin(sh.a)]; }
+        burst(sh.x, sh.y, [sh.color || '#ffffff', '#ffffff'], 4, 2);
+        sfx('clink');
+      }
+    }
     if (sh.life !== undefined && --sh.life <= 0) sh.dead = true;
     if (sh.y > (AIM.allowBelow ? DEEP : GROUND - 2)) { // bala no chão (ou no fundo do túnel)
       sh.dead = true;
@@ -1803,7 +1822,7 @@
   }
   function pressButton(k) { if (k === 'reroll') reroll(); else startAnte(); }
 
-  function takeCard(c) {
+  function applyCard(c) {
     const p = G.player;
     if (c.big) {
       G.bigs[c.k] = true;
@@ -1814,6 +1833,10 @@
       G.mods[c.k] = modN(c.k) + 1;
       if (c.k === 'shield') { p.shield = true; p.shieldT = 0; }
     }
+  }
+  function takeCard(c) {
+    const p = G.player;
+    applyCard(c);
     const info = c.big ? BIGS[c.k] : MODS[c.k];
     popText(p.x, GROUND - 150, info.name.toUpperCase(), info.color);
     G.pick = null;
@@ -1893,7 +1916,7 @@
     // --- jogador
     if (!p.dead) {
       const mv = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
-      p.vx = mv * 5.4 * (1 + 0.15 * modN('boots'));
+      p.vx = mv * 5.4;
       p.x = clamp(p.x + p.vx, MIN_X, MAX_X);
       if (mv) { p.walk += 0.11; if (p.aimT <= 0) p.facing = mv; }
       if (p.cool > 0) p.cool--;
@@ -2009,7 +2032,64 @@
   const heroCard = (i) => ({ x: 308 + i * 132, y: 336, w: 120, h: 148 });
   const hit = (c, b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h;
 
+  // ==================================================================== modo de programador
+  const DEV_BOSSES = ['NENHUM', 'REX LASER'];
+  const DEV_ROWS = ['level', 'ante', 'boss', 'play'];
+  /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
+  function devFix(d) {
+    const lo = d.ante ? 5 : 1;
+    d.level = clamp(d.level, lo, 20);
+    if (d.boss) d.level = d.level < 15 ? 10 : 20;
+  }
+  function devStep(d, dir) {
+    const r = DEV_ROWS[d.row];
+    if (r === 'level') d.level += d.boss ? dir * 10 : dir;
+    if (r === 'ante') d.ante = d.ante ? 0 : 1;
+    if (r === 'boss') d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
+    devFix(d);
+    sfx('select');
+  }
+  const devRowBox = (i) => ({ x: 340, y: 236 + i * 76, w: 600, h: 60 });
+  function updateDev() {
+    const d = G.dev;
+    if (G.devHero !== undefined) { G.hero = G.devHero; delete G.devHero; }
+    if (pressed('back')) { G.dev = null; sfx('select'); return; }
+    if (pressed('ok')) { if (DEV_ROWS[d.row] === 'play') devStart(); else devStep(d, 1); return; }
+    if (pressed('up')) { d.row = (d.row + DEV_ROWS.length - 1) % DEV_ROWS.length; sfx('select'); }
+    if (pressed('down')) { d.row = (d.row + 1) % DEV_ROWS.length; sfx('select'); }
+    if (pressed('left') || pressed('fl')) devStep(d, -1);
+    if (pressed('right') || pressed('fr')) devStep(d, 1);
+    for (const c of clicks) {
+      DEV_ROWS.forEach((r, i) => {
+        const b = devRowBox(i);
+        if (!hit(c, b)) return;
+        d.row = i;
+        if (r === 'play') devStart();
+        else devStep(d, c.x < b.x + b.w / 2 ? -1 : 1);
+      });
+    }
+  }
+  /** Começa no nível escolhido com modificadores ao calhas (um por nível já "limpo"). */
+  function devStart() {
+    const d = G.dev;
+    G.dev = null;
+    store.set('hero', G.hero);
+    ensureAudio();
+    sfx('level');
+    newGame();
+    G.devRun = true;
+    for (let L = 1; L < d.level; L++) {
+      const cards = dealCards((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
+      if (cards.length) applyCard(pick(cards));
+    }
+    G.level = d.level;
+    G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
+    if (d.ante) { G.cut = null; endAnte(); G.hintT = 300; }
+    if (d.boss) { G.levelKills = levelQuota(G.level); G.flyerT = G.runnerT = 9999; } // o chefe entra logo
+  }
+
   function updateTitle() {
+    if (G.dev) { updateDev(); return; }
     if (pressed('left') || pressed('fl')) { G.hero = (G.hero + HEROES.length - 1) % HEROES.length; sfx('select'); }
     if (pressed('right') || pressed('fr')) { G.hero = (G.hero + 1) % HEROES.length; sfx('select'); }
     let start = pressed('ok') || (pressed('up') && !keys.ArrowUp && !keys.KeyW);
@@ -2898,12 +2978,19 @@
       const gx = snap(lens.x);
       const gy = snap(lens.y);
       const floor = AIM.allowBelow ? DEEP / PX : GG;
-      if (L.phase === 'charge') {
-        ctx.fillStyle = (G.tick >> 2) & 1 ? '#ef4444' : '#fca5a5';
-        for (let i = 2; i < 400; i += 3) {
+      if (L.phase === 'charge' || L.phase === 'lock') {
+        // a seguir: pontilhado; trancado: linha cheia a piscar cada vez mais depressa
+        const lock = L.phase === 'lock';
+        const blink = lock ? (L.t > 24 ? 1 : 2) : 2;
+        ctx.fillStyle = (G.tick >> blink) & 1 ? '#ef4444' : lock ? '#ffffff' : '#fca5a5';
+        for (let i = 2; i < 400; i += lock ? 1 : 3) {
           const cx = gx + Math.round(i * sx); const cy = gy + Math.round(i * sy);
           if (cx < 0 || cx > GW || cy > floor) break;
           dot(cx, cy);
+        }
+        if (lock) { // alvo no fim da linha
+          const tHit = uy > 0.05 ? (GROUND - lens.y) / uy : 1400;
+          text('X', lens.x + ux * tHit, Math.min(GROUND - 30, lens.y + uy * tHit - 30), 3, '#ef4444', 'center');
         }
       } else {
         const k = 1 - L.t / 42;
@@ -3002,7 +3089,7 @@
     if (G.boss && G.boss.laser) {
       const L = G.boss.laser;
       const lens = rexLens(G.boss);
-      glow(lens.x, lens.y, '#f43f5e', L.phase === 'charge' ? 60 + L.t * 2 : 200, 0.7);
+      glow(lens.x, lens.y, '#f43f5e', L.phase === 'charge' ? 60 + L.t * 2 : L.phase === 'lock' ? 150 + L.t * 3 : 200, 0.7);
       if (L.phase === 'fire') {
         ctx.save();
         ctx.globalAlpha = 0.8 * (1 - L.t / 42);
@@ -3130,8 +3217,8 @@
   function drawBossBar(b) {
     const bx = 240;
     const bw = W - 480;
-    const by = 92;
-    text(`REX LASER${b.max > BOSS_HP ? ' ×' + b.max / BOSS_HP : ''}`, W / 2, by - 22, 3, '#a3e635', 'center');
+    const by = H - 26; // em baixo, para não tapar as etiquetas do topo
+    text(`REX LASER${b.max > BOSS_HP ? ' ×' + b.max / BOSS_HP : ''}`, bx, by - 24, 3, '#a3e635', 'left');
     ctx.fillStyle = '#0b0f0a';
     ctx.fillRect(bx - PX, by - PX, bw + 2 * PX, 5 * PX);
     ctx.fillStyle = '#14532d';
@@ -3143,8 +3230,8 @@
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, PX);
     ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
     for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
-    if (b.state === 'jump') text('INVENCÍVEL', W / 2, by + 22, 2, '#93c5fd', 'center');
-    else text(`${Math.ceil(b.hp)}/${b.max}`, W / 2, by + 22, 2, '#bbf7d0', 'center');
+    if (b.state === 'jump') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
+    else text(`${Math.ceil(b.hp)}/${b.max}`, bx + bw, by - 20, 2, '#bbf7d0', 'right');
   }
 
   function drawHud() {
@@ -3193,8 +3280,8 @@
 
   /** Etiquetas curtas dos modificadores (HUD e pausa). */
   function modTags() {
-    const out = [];
-    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', boots: 'BOTAS', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO' };
+    const out = G.devRun ? [['DEV', '#a3e635']] : [];
+    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', bounce: 'RICOCHETE', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO' };
     for (const k in MODS) if (modN(k)) out.push([`${short[k]}${modN(k) > 1 ? ' ×' + modN(k) : ''}`, MODS[k].color]);
     for (const k in BIGS) if (hasBig(k)) out.push([BIGS[k].tag, BIGS[k].color]);
     if (G.ante) out.push(['PARADA ×1,5', '#f97316']);
@@ -3302,6 +3389,31 @@
     }
   }
 
+  function drawDev() {
+    const d = G.dev;
+    ctx.fillStyle = 'rgba(3,3,8,.88)';
+    ctx.fillRect(0, 0, W, H);
+    titleText('MODO DEV', W / 2, 90, 8, '#a3e635', '#16a34a');
+    text('OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
+    const vals = {
+      level: [`NÍVEL INICIAL`, String(d.level)],
+      ante: ['PARADA AUMENTADA', d.ante ? 'SIM' : 'NÃO'],
+      boss: ['CHEFE', DEV_BOSSES[d.boss]],
+      play: ['JOGAR', ''],
+    };
+    DEV_ROWS.forEach((r, i) => {
+      const b = devRowBox(i);
+      const sel = i === d.row;
+      pbox(b, sel ? '#14321a' : '#0f1228', sel ? '#a3e635' : '#334155');
+      const [label, val] = vals[r];
+      if (r === 'play') { text(label, b.x + b.w / 2, b.y + 20, 3, sel ? '#ecfccb' : '#a3e635', 'center'); return; }
+      text(label, b.x + 24, b.y + 20, 3, '#e2e8f0');
+      text(`◀ ${val} ▶`, b.x + b.w - 24, b.y + 20, 3, sel ? '#fde047' : '#cbd5e1', 'right');
+    });
+    text('↑/↓ ESCOLHE · ←/→ MUDA · ENTER CONFIRMA · ESC SAI', W / 2, 560, 2, '#64748b', 'center');
+    text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 590, 2, '#64748b', 'center');
+  }
+
   function drawTitle() {
     drawWorld();
     ctx.fillStyle = 'rgba(3,3,8,.55)';
@@ -3376,7 +3488,7 @@
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = false;
-    if (G.scene === 'title') drawTitle();
+    if (G.scene === 'title') { drawTitle(); if (G.dev) drawDev(); }
     else if (G.scene === 'play') drawPlay();
     else drawOver();
   }
