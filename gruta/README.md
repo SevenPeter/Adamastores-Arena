@@ -17,7 +17,13 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 - Das grutas da esquerda e da direita saem rastejantes que correm até ti. Se te tocarem antes de os matares, morres.
 - Um tiro mata qualquer monstro.
 - 3 vidas, vida extra a cada 20 000 pontos.
-- A cada 10 000 pontos sobe o nível: mais monstros e mais tiros.
+- **Níveis:** cada nível limpa-se matando um número de monstros (nível 1: 30, depois +5 por nível; a barra
+  fina por baixo do topo mostra quanto falta). Ao limpar, a gruta esvazia e escolhes **1 de 3 modificadores**.
+  Cada nível novo traz mais monstros e mais tiros.
+- Ao chegar ao **nível 5** (e depois 10, 15...) a escolha é de **modificadores grandes**.
+- A partir do **nível 6** alguns monstros nascem com **2 de vida** (a partir do 11 podem ter 3, do 16 podem ter 4...).
+  Quanto mais vida, menos néon: vermelho quente → carmim → vinho → ferro. Cada tiro tira 1 de vida e o monstro
+  volta um passo para a cor néon original. Os pontinhos por cima mostram a vida que falta. Valem mais pontos.
 - Os monstros ficam 1% mais rápidos a cada 20 segundos de jogo (aparece no topo: VELOCIDADE +N%).
 
 | Monstro | Pontos |
@@ -40,6 +46,37 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 | Tiago | Mísseis Teleguiados | Mais lentos, mas vão atrás do monstro mais perto à frente |
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.
+
+## Modificadores
+
+Pequenos (acumulam):
+
+| Modificador | Efeito |
+|---|---|
+| Tiros Rápidos | +20% velocidade dos projéteis (o laser não muda) |
+| +1 Projétil | Mais um tiro em leque. O leque tem 10° por cada projétil extra, com os tiros a 10° uns dos outros: 1 extra = 85° e 95°; 5 extras = 65°, 75°, 85°, 95°, 105°, 115°. Nunca dispara abaixo da horizontal: o leque roda para cima. A caçadeira ganha balas e abre +5° de cada lado; o laser abre o raio do meio. |
+| Regeneração | +1 vida a cada 100 mortes (2 = a cada 50, 3 = a cada 34...) |
+| Gatilho Leve | Dispara 15% mais depressa |
+| Botas da Gruta | Anda 15% mais depressa |
+| Perfurantes | Cada tiro atravessa +1 monstro |
+| Balas Gordas | Tiros maiores, mais fáceis de acertar |
+| Escudo de Faíscas | Aguenta 1 golpe; recarrega em 30 s (mais rápido com mais) e no início de cada nível |
+| Gelo Eterno | Monstros 8% mais lentos |
+
+Grandes (nível 5, 10, 15...; cada um só uma vez):
+
+| Modificador | Efeito |
+|---|---|
+| Dupla Arma | Arma ao calhas de outro Adamastor na outra mão, a disparar para o lado oposto (para cima: um lado ao calhas) |
+| Caos | Projéteis a dobrar, cada um sai do centro para um ângulo ao calhas no meio círculo de cima |
+| Munição Explosiva | Monstro morto a tiro explode com o tamanho dele (sem reação em cadeia) |
+| Torreta | Torreta no chão que, de vez em quando, dispara a direito para o monstro mais perto |
+| Fonte da Juventude | Aparece de vez em quando: +1 vida e 5 s invencível |
+| Gémeo Espelho | Um gémeo fantasma do outro lado da gruta, ao espelho, dispara sempre que tu disparas |
+| Órbitas | 3 esferas à tua volta desfazem raios e magoam monstros |
+
+No código, `AIM.allowBelow = true` deixa disparar abaixo da horizontal (360°) para quando houver monstros a
+rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar para baixo quando disparas para cima.
 
 ## Controlos
 
