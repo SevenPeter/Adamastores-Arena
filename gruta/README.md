@@ -96,10 +96,10 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 
 | Ação | Teclado | Comando Xbox | Telemóvel |
 |---|---|---|---|
-| Andar | `A`/`D` ou `←`/`→` | Analógico / D-pad | ◀ ▶ à esquerda |
-| Disparar para cima | `W`, `↑`, `Espaço` (ou `I`, `K`) | Y ou A | ▲ |
-| Disparar à esquerda | `J` (ou `Q`) | X, LB ou LT | ◀ à direita |
-| Disparar à direita | `L` (ou `E`) | B, RB ou RT | ▶ à direita |
+| Andar | `A`/`D` | Analógico / D-pad | ◀ ▶ à esquerda |
+| Disparar para cima | `↑`, `W`, `Espaço` (ou `I`, `K`) | Y ou A | ▲ |
+| Disparar à esquerda | `←`, `J` (ou `Q`) | X, LB ou LT | ◀ à direita |
+| Disparar à direita | `→`, `L` (ou `E`) | B, RB ou RT | ▶ à direita |
 | Disparar para baixo (depois de aumentar a parada) | `M`, `↓` ou `S` | A, ↓ no D-pad ou analógico direito | ▼ |
 | Pausa | `Esc` ou `P` | Menu (☰) | II |
 
