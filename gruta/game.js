@@ -5,30 +5,30 @@
 // das grutas laterais saem rastejantes que correm até nós. Um tiro mata qualquer monstro.
 // Teclado, comando Xbox e ecrã tátil.
 //
+// A partida (vidas, pontos, nível, modificadores) vive em run.js e é igual em todos os modos de jogo.
+// Este ficheiro tem o motor (entrada, som, desenho, menus) e o modo Gruta; crossing.js tem a Travessia.
+//
 // Pixel art: o jogo pensa em 1280x720, mas tudo é desenhado numa grelha de 320x180
 // (cada "pixel" da arte = 4x4 pixels do ecrã). Só o brilho (bloom) dos tiros é suave.
 
 (() => {
   'use strict';
 
+  const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
+
   // ==================================================================== constantes
-  const VERSION = '0.18'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.19'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
   const GROUND = 640;
   const MIN_X = 120;
   const MAX_X = W - 120;
-  const LIVES = 3;
-  const EXTRA_LIFE = 20000;
   const levelQuota = (L) => 25 + 5 * L; // mortes para limpar o nível L (30, 35, 40...)
-  const BIG_EVERY = 5; // ao chegar ao nível 5, 10, 15... o modificador é GRANDE
   const DEEP = 950; // fundo do túnel por baixo do chão (só se vê depois de "Aumentar a parada")
   const TUN_Y = 850; // altura dos gophers no túnel
   const ANTE_ZOOM = 0.75; // câmara afastada: cada pixel da arte passa a 3x3 (continua nítido)
-  const ANTE_POINTS = 1.5; // depois de aumentar a parada os pontos valem mais 50%
   const FLYER_FLOOR = 430; // os voadores nunca descem abaixo disto (nunca nos tocam)
-  const SPEED_EVERY = 20 * 60; // a cada 20 s de jogo os monstros ficam 1% mais rápidos
   const DARK = '#0d0f1a';
 
   const MONSTERS = {
@@ -40,26 +40,7 @@
     mini: { name: 'Ptero-Cria', points: 60 },
   };
 
-  // Os 5 Adamastores da arena (cores iguais às dos lutadores)
-  // Cada um tem a sua arma, com um padrão de ataque diferente.
-  const HEROES = [
-    { id: 'pedro', name: 'Pedro', color: '#3da5ff', weapon: 'blaster' },
-    { id: 'filipe', name: 'Filipe', color: '#ff8a00', weapon: 'shotgun' },
-    { id: 'fabian', name: 'Fabian', color: '#22d3ee', weapon: 'boomerang' },
-    { id: 'pires', name: 'Pires', color: '#c084fc', weapon: 'laser' },
-    { id: 'tiago', name: 'Tiago', color: '#4ade80', weapon: 'missile' },
-  ];
-
-  // cool = passos entre disparos (60 passos = 1 s); len = comprimento da arma em pixels da arte
-  const WEAPONS = {
-    blaster: { name: 'Pistola de Raios', desc: 'Normal: um tiro rápido de cada vez', cool: 13, len: 5 },
-    shotgun: { name: 'Caçadeira', desc: '3 balas em arco, mas dispara mais devagar', cool: 36, len: 7 },
-    boomerang: { name: 'Bumerangue', desc: 'Voa muito rápido até ao fim da gruta, atravessa monstros e volta à mão', cool: 30, len: 2, max: 2 },
-    laser: { name: 'Laser da Justiça', desc: 'Um raio que atravessa tudo até ao fim da gruta', cool: 34, len: 5 },
-    missile: { name: 'Mísseis Teleguiados', desc: 'Lentos, mas vão atrás do monstro mais perto', cool: 24, len: 6 },
-  };
   const weaponOf = (hero) => WEAPONS[hero.weapon];
-  const BOOM_SPEED = 28; // bumerangue: px por passo (antes 21, a travar)
   const BEAM_HALF = 7.5; // laser: meia largura extra de acerto (antes 6, +25%)
 
   // ==================================================================== pontaria (leques de projéteis)
@@ -68,16 +49,6 @@
   // Por agora não se dispara abaixo da horizontal (|u| <= 90°). Para rastejantes no teto/chão e
   // uma câmara mais larga basta pôr AIM.allowBelow = true: passa a valer o círculo todo (360°).
   const AIM = { allowBelow: false };
-  const DEG = Math.PI / 180;
-  const ARC_PER_EXTRA = 10 * DEG; // cada projétil extra abre o leque 10° (tiros a 10° uns dos outros)
-
-  /** Desvios (rad) de n projéteis em leque: arco total (n-1)*10°, igualmente espaçados à volta de 0.
-   *  n=2 -> -5°,+5° · n=6 -> -25,-15,-5,5,15,25. */
-  function fanOffsets(n, step = ARC_PER_EXTRA) {
-    const out = [];
-    for (let i = 0; i < n; i++) out.push((i - (n - 1) / 2) * step);
-    return out;
-  }
   /** Converte elevações (u) em ângulos do ecrã, empurrando o leque todo para dentro dos limites
    *  (sem se sobrepor): se uma ponta passava abaixo da horizontal, o leque roda para cima. */
   function fitAim(us) {
@@ -101,55 +72,13 @@
   const elevation = (a) => { let u = a + Math.PI / 2; while (u > Math.PI) u -= 2 * Math.PI; while (u <= -Math.PI) u += 2 * Math.PI; return u; };
 
   // ==================================================================== modificadores
-  // Pequenos: um a escolher entre 3 sempre que se limpa um nível (acumulam até "max").
-  const MODS = {
-    speed: { name: 'Tiros Rápidos', desc: ['+20% velocidade dos', 'projéteis', '(não muda o laser)'], max: 6, color: '#67e8f9' },
-    multi: { name: '+1 Projétil', desc: ['mais um tiro em leque', 'cada extra abre +10°', '(só 1 vez a cada 3 níveis)'], max: 8, color: '#fde047' },
-    dmg: { name: 'Dano', desc: ['+10% de dano', 'em cada tiro'], max: 5, color: '#ef4444' },
-    regen: { name: 'Regeneração', desc: ['+1 vida a cada', '100 mortes', '(mais: menos mortes)'], max: 4, color: '#4ade80' },
-    rate: { name: 'Gatilho Leve', desc: ['disparas 15%', 'mais depressa'], max: 5, color: '#f472b6' },
-    bounce: { name: 'Ricochete', desc: ['os tiros fazem', 'ricochete +1 vez no', 'teto e nas paredes'], max: 3, color: '#fb923c' },
-    pierce: { name: 'Perfurantes', desc: ['cada tiro atravessa', '+1 monstro'], max: 4, color: '#c084fc' },
-    fat: { name: 'Balas Gordas', desc: ['tiros maiores:', 'acertam mais fácil'], max: 4, color: '#fca5a5' },
-    shield: { name: 'Escudo de Faíscas', desc: ['aguenta 1 golpe', 'recarrega em 30 s', '(mais: mais rápido)'], max: 3, color: '#93c5fd' },
-    frost: { name: 'Gelo Eterno', desc: ['monstros 8% mais', 'lentos'], max: 4, color: '#bae6fd' },
-  };
-  // Grandes: ao chegar ao nível 5 (e depois a cada 5). Cada um só uma vez.
-  const BIGS = {
-    dual: { tag: 'DUPLA', name: 'Dupla Arma', desc: ['arma de outro Adamastor', 'na outra mão: dispara', 'para o lado oposto'], color: '#f59e0b' },
-    chaos: { tag: 'CAOS', name: 'Caos', desc: ['projéteis a dobrar,', 'cada um para um lado', 'ao calhas'], color: '#f43f5e' },
-    explode: { tag: 'EXPLOSIVA', name: 'Munição Explosiva', desc: ['monstro morto a tiro', 'explode do tamanho', 'dele'], color: '#f97316' },
-    turret: { tag: 'TORRETA', name: 'Torreta', desc: ['uma torreta no chão', 'dispara de vez em', 'quando a um monstro'], color: '#a3e635' },
-    fountain: { tag: 'FONTE', name: 'Fonte da Juventude', desc: ['aparece às vezes:', '+1 vida e 5 s', 'invencível'], color: '#38bdf8' },
-    rambo: { tag: 'RAMBO', name: 'Rambo!', desc: ['podes disparar', 'enquanto andas'], color: '#84cc16' },
-    orbit: { tag: 'ÓRBITAS', name: 'Órbitas', desc: ['3 esferas à tua volta', 'desfazem raios e', 'magoam monstros'], color: '#2dd4bf' },
-  };
-  const modN = (k) => (G.mods && G.mods[k]) || 0;
-  const hasBig = (k) => !!(G.bigs && G.bigs[k]);
-  const projSpeed = () => 1 + 0.2 * modN('speed');
-  const shotPad = () => 8 * modN('fat');
-  const coolMul = () => Math.pow(0.85, modN('rate'));
-  const dmgMul = () => 1 + 0.1 * modN('dmg');
-  const MULTI_EVERY = 3; // o +1 Projétil só aparece nas cartas uma vez a cada 3 níveis
-  const monsterMul = () => G.speedMul * (1 + ((G.mon && G.mon.speed) || 0)) * Math.pow(0.92, modN('frost'));
-  const regenEvery = () => Math.ceil(100 / modN('regen'));
-  const shieldEvery = () => Math.round((30 * 60) / modN('shield'));
+  // As contas estão todas na Run (run.js); aqui só há atalhos para a partida atual.
+  const modN = (k) => G.run.count(k);
+  const hasBig = (k) => G.run.has(k);
+  const shotPad = () => G.run.shotPad();
+  const monsterMul = () => G.run.monsterMul();
 
   // ==================================================================== vida dos monstros
-  // Até ao nível 5 tudo tem 1 de vida. Depois, cada "patamar" começa 5 níveis mais tarde
-  // (2 de vida a partir do 6, 3 a partir do 11, 4 a partir do 16...), sempre ao calhas.
-  function rollHp(L) {
-    let hp = 1;
-    for (let tier = 1; tier < 20; tier++) {
-      // 25% mais rápido do que antes: um patamar novo a cada 4 níveis (era 5) e a chance
-      // cresce 5% por nível (era 4%), até 75% (era 60%). 2 de vida a partir do 6, 3 do 10, 4 do 14...
-      const start = 2 + 4 * tier;
-      if (L < start) break;
-      if (Math.random() < Math.min(0.75, 0.2 + 0.05 * (L - start))) hp++;
-      else break;
-    }
-    return hp;
-  }
   // Cor por vida: 1 = néon original. Quanto mais vida, menos néon e mais "blindado"
   // (vermelho quente -> carmim -> vinho -> ferro). Cada golpe volta um passo para o néon.
   // Para mais patamares basta acrescentar cores aqui (o último serve para tudo acima).
@@ -171,8 +100,6 @@
   }
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const pick = (arr) => arr[(Math.random() * arr.length) | 0];
   const snap = (v) => Math.round(v / PX); // coordenada do ecrã -> coordenada da grelha
 
   const store = {
@@ -232,6 +159,8 @@
   // ==================================================================== entrada
   // Ações: left, right, up (disparar para cima), fl (disparar à esquerda), fr (disparar à direita),
   // ok (confirmar), back, pause.
+  // Modos em grelha (mode.grid): left/right/mu/md andam nas 4 direções e gl/gr/gu/gd disparam;
+  // gf dispara para onde se está a olhar.
   const KEYMAP = {
     left: ['KeyA'], // andar só com A/D; as setas só disparam
     right: ['KeyD'],
@@ -242,7 +171,26 @@
     ok: ['Enter', 'NumpadEnter', 'Space'],
     back: ['Escape', 'Backspace'],
     pause: ['Escape', 'KeyP'],
+    mu: ['KeyW'],
+    md: ['KeyS'],
+    gu: ['ArrowUp', 'KeyI'],
+    gd: ['ArrowDown', 'KeyK'],
+    gl: ['ArrowLeft', 'KeyJ'],
+    gr: ['ArrowRight', 'KeyL'],
+    gf: ['Space'],
   };
+  /**
+   * Direção na grelha isométrica para um analógico (dx, dy no ecrã, dy para baixo): 0 cima, 1 direita,
+   * 2 baixo, 3 esquerda. Na grelha "cima" é a diagonal cima-direita, por isso tanto vale empurrar a
+   * direito para cima como seguir a diagonal do chão.
+   */
+  function isoSector(dx, dy) {
+    const a = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    return a > 10 && a <= 100 ? 0 : a > -80 && a <= 10 ? 1 : a > -170 && a <= -80 ? 2 : 3;
+  }
+  const MOVE4 = ['mu', 'right', 'md', 'left'];
+  const FIRE4 = ['gu', 'gr', 'gd', 'gl'];
+  const gridPlay = () => !!mode && mode.grid && G.scene === 'play' && !G.paused && !G.pick;
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
@@ -254,7 +202,7 @@
       const ch = e.code.slice(3).toLowerCase();
       if (ch === 'd') devHero = G.hero; // o D e o E também mudam de herói: repõe-se no fim
       devBuf = (devBuf + ch).slice(-3);
-      if (devBuf === 'dev' && !G.dev) { G.dev = { row: 0, level: 1, ante: 0, boss: 0 }; if (devHero !== null) G.devHero = devHero; devBuf = ''; }
+      if (devBuf === 'dev' && !G.dev) { G.dev = { row: 0, mode: G.modeSel, level: 1, ante: 0, boss: 0 }; if (devHero !== null) G.devHero = devHero; devBuf = ''; }
     }
     if (!e.repeat) tapped.add(e.code);
     keys[e.code] = true;
@@ -283,6 +231,17 @@
     for (const gp of lastPads) {
       const btn = (i) => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
       const ax = gp.axes[0] || 0;
+      if (gridPlay()) {
+        const stick = (x, y, acts) => { if (Math.hypot(x, y) > 0.5) s[acts[isoSector(x, y)]] = true; };
+        stick(ax, gp.axes[1] || 0, MOVE4);
+        stick(gp.axes[2] || 0, gp.axes[3] || 0, FIRE4);
+        [12, 15, 13, 14].forEach((b, i) => { if (btn(b)) s[MOVE4[i]] = true; });
+        [3, 1, 0, 2].forEach((b, i) => { if (btn(b)) s[FIRE4[i]] = true; });
+        if ([4, 5, 6, 7].some(btn)) s.gf = true;
+        if (btn(9)) s.pause = true;
+        if (gp.buttons.some((b) => b && b.pressed) || Math.abs(ax) > 0.5) { usingPad = true; ensureAudio(); }
+        continue;
+      }
       if (ax < -0.4 || btn(14)) s.left = true;
       if (ax > 0.4 || btn(15)) s.right = true;
       // Depois de aumentar a parada os botões ficam em losango: Y cima, A baixo, X esquerda, B direita
@@ -421,6 +380,7 @@
       const d = Math.hypot(dx, dy);
       if (d > STICK_R) { dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (gridPlay()) { set(d < STICK_DEAD ? [] : [(kind === 'move' ? MOVE4 : FIRE4)[isoSector(dx, dy)]]); return; }
       if (kind === 'move') { set(dx < -STICK_DEAD ? ['left'] : dx > STICK_DEAD ? ['right'] : []); return; }
       if (d < STICK_DEAD) { set([]); return; }
       const down = dy > Math.abs(dx);
@@ -493,42 +453,76 @@
     scene: 'title', // title | play | over
     tick: 0,
     hero: clamp(+store.get('hero', 4) || 0, 0, HEROES.length - 1),
-    best: +store.get('best', 0) || 0,
+    best: 0, // recorde do modo atual (ver bestOf)
     paused: false,
+    modeSel: 0, // botão de modo escolhido no menu inicial
+    run: null, // a partida: tudo o que passa de um modo para o outro
   };
+  G.run = new Run(G.hero);
+  // Atalhos: G.score, G.level, G.mods... leem e escrevem sempre na partida atual.
+  for (const k of Object.keys(G.run)) {
+    if (k !== 'hero') Object.defineProperty(G, k, { get: () => G.run[k], set: (v) => { G.run[k] = v; } });
+  }
 
-  function newGame() {
-    G.devRun = false;
-    bossMusic.stop();
-    AIM.allowBelow = false;
-    document.body.classList.remove('ante');
+  // ==================================================================== modos de jogo
+  // Um modo é um objeto com o seu campo. Contrato:
+  //   id, name            identificação (o recorde de cada modo fica guardado à parte)
+  //   grid                true = anda-se em 4 direções (muda a leitura do analógico e do joystick tátil)
+  //   weapon()            arma da mão principal
+  //   enter() / exit()    montar o campo a partir de G.run / arrumar a casa
+  //   step() / draw()     um passo de jogo / desenhar a cena (sem HUD nem menus)
+  //   body()              { x, y, floor } do jogador no ecrã, para os efeitos
+  //   clearField()        nível limpo: tirar os monstros
+  //   nextLevel()         preparar o campo para G.level
+  //   respawn()           voltar a pôr o jogador depois de perder uma vida
+  //   onCard(c)           um modificador acabado de escolher precisa de algo no campo (ex.: Torreta)
+  //   startAnte()         "Aumentar a parada"; anteText = o que muda
+  //   progress()          { k: 0..1, label } da barra do nível
+  const MODES = {};
+  let mode = null;
+  const bestKey = (id) => (id === 'cave' ? 'best' : `best.${id}`);
+  const bestOf = (id) => +store.get(bestKey(id), 0) || 0;
+
+  /** Entra num modo com a partida atual. É só isto que é preciso para trocar de modo a meio. */
+  function enterMode(id) {
+    if (mode) mode.exit();
+    mode = MODES[id];
+    Object.assign(G, { parts: [], texts: [], flashes: [], rings: [], portals: [], clearT: 0, deathT: 0 });
+    G.best = bestOf(id);
+    mode.enter();
+  }
+  /** Modo do próximo nível. Por agora fica-se sempre no mesmo; é aqui que se decide trocar a cada N níveis. */
+  const modeForLevel = () => mode.id;
+
+  function newGame(id = mode ? mode.id : 'cave') {
+    G.run = new Run(G.hero);
     Object.assign(G, {
       scene: 'play',
       paused: false,
-      score: 0,
-      lives: LIVES,
-      nextLife: EXTRA_LIFE,
-      level: 1,
-      playT: 0,
-      speedMul: 1,
       speedBlink: 0,
-      player: { x: W / 2, facing: 1, walk: 0, vx: 0, cool: 0, cool2: 0, aim: null, aimT: 0, inv: 120, star: 0, dead: false, shield: false, shieldT: 0 },
-      kills: 0,
-      levelKills: 0,
-      regenKills: 0,
-      mods: {},
-      bigs: {},
-      multiSeen: undefined,
-      offWeapon: null,
       pick: null,
-      clearT: 0,
+      banner: { text: 'NÍVEL 1', t: 120 },
+      shake: 0,
+      flash: 0,
+      overT: 0,
+      newBest: false,
+    });
+    enterMode(id);
+  }
+  function toTitle() {
+    G.scene = 'title';
+    if (mode) mode.exit();
+  }
+
+  /** Campo da gruta, montado a partir da partida (serve para começar e para entrar a meio). */
+  function enterCave() {
+    Object.assign(G, {
+      player: { x: W / 2, facing: 1, walk: 0, vx: 0, cool: 0, cool2: 0, aim: null, aimT: 0, inv: 120, star: 0, dead: false },
+      levelKills: 0,
       turret: null,
       fountain: null,
-      fountainT: 0,
+      fountainT: 5 * 60,
       orbA: 0,
-      ante: false,
-      rerolls: 0,
-      mon: { speed: 0, hp: 0, dmg: 0 }, // reforços dos monstros comprados com rerolls
       cut: null,
       camZ: 1,
       hintT: 0,
@@ -539,25 +533,53 @@
       bolts: [],
       flyers: [],
       runners: [],
-      parts: [],
-      texts: [],
-      flashes: [],
       explosions: [],
-      portals: [],
       boss: null,
       bossDone: false,
-      bossReward: false,
-      rings: [],
-      deathT: 0,
       flyerT: 60,
       runnerT: 240,
-      banner: { text: 'NÍVEL 1', t: 120 },
-      shake: 0,
-      flash: 0,
-      overT: 0,
-      newBest: false,
     });
+    if (hasBig('turret')) placeTurret();
+    if (G.ante) openTunnel();
   }
+  function nextLevelCave() {
+    G.bossDone = false;
+    G.levelKills = 0;
+    G.flyerT = 50;
+    G.runnerT = 200;
+  }
+  function exitCave() {
+    bossMusic.stop();
+    AIM.allowBelow = false;
+    document.body.classList.remove('ante');
+    G.camZ = 1;
+    G.boss = null;
+  }
+
+  MODES.cave = {
+    id: 'cave',
+    name: 'Gruta',
+    grid: false,
+    weapon: () => HEROES[G.hero].weapon,
+    enter: enterCave,
+    exit: exitCave,
+    step: stepCave,
+    draw: drawCave,
+    body: () => ({ x: G.player.x, y: GROUND - 50, floor: GROUND }),
+    clearField: clearCave,
+    nextLevel: nextLevelCave,
+    respawn: respawnCave,
+    onCard(c) {
+      if (c.k === 'turret') placeTurret();
+      if (c.k === 'fountain') G.fountainT = 5 * 60;
+    },
+    startAnte: startCaveAnte,
+    anteText: 'NOVO MONSTRO · CÂMARA MAIS LARGA · DISPARAS PARA BAIXO · PONTOS ×1,5',
+    progress() {
+      const q = levelQuota(G.level);
+      return { k: G.levelKills / q, label: G.boss ? '' : `${Math.min(G.levelKills, q)}/${q}` };
+    },
+  };
 
   // Dificuldade: sobe a cada nível limpo (mais monstros, mais tiros).
   // A velocidade dos monstros sobe à parte: +1% a cada 20 s de jogo (G.speedMul).
@@ -592,7 +614,7 @@
   }
 
   function addScore(n, x, y) {
-    if (G.ante) n = Math.round(n * ANTE_POINTS);
+    n = G.run.points(n);
     G.score += n;
     popText(x, y, `+${n}`);
     while (G.score >= G.nextLife) {
@@ -603,16 +625,15 @@
   function gainLife(text) {
     G.lives++;
     sfx('life');
-    popText(G.player.x, GROUND - 130, text, '#4ade80');
+    const b = mode.body();
+    popText(b.x, b.y - 80, text, '#4ade80');
   }
 
   // ==================================================================== monstros
   const FLYER_R = { big: 34, small: 20, medusa: 24 };
 
   function hpFields() {
-    let hp = rollHp(G.level);
-    const extra = (G.mon && G.mon.hp) || 0; // reroll: chance de +1 vida (acima de 100% é +1 certo e o resto é chance)
-    hp += Math.floor(extra) + (Math.random() < extra % 1 ? 1 : 0);
+    const hp = G.run.rollHp();
     return { hp, maxHp: hp, hitT: 0 };
   }
 
@@ -792,18 +813,22 @@
   const hitsGopher = (x, y, g, pad = 0) => Math.abs(x - g.x) <= 30 + pad && Math.abs(y - g.y) <= 26 + pad;
 
   // ==================================================================== aumentar a parada
-  function startAnte() {
+  function startCaveAnte() {
     G.cut = { t: 0 };
     sfx('level');
+  }
+  /** Câmara afastada, túnel dos gophers à vista e disparo para baixo. */
+  function openTunnel() {
+    AIM.allowBelow = true;
+    document.body.classList.add('ante');
+    G.camZ = ANTE_ZOOM;
+    G.gopherT = 240;
   }
   function endAnte() {
     G.cut = null;
     G.ante = true;
-    AIM.allowBelow = true;
-    document.body.classList.add('ante');
-    G.camZ = ANTE_ZOOM;
+    openTunnel();
     G.hintT = 600;
-    G.gopherT = 240;
     if (G.pick) { G.pick.ante = false; G.pick.row = 0; }
   }
   const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
@@ -1078,7 +1103,7 @@
       if (G.tick % 3 === 0) { burst(x, y, ['#93c5fd', '#ffffff'], 4, 3); sfx('clink'); }
       return true;
     }
-    b.hp = Math.max(0, b.hp - dmg * dmgMul());
+    b.hp = Math.max(0, b.hp - dmg * G.run.dmgMul());
     b.hitT = 4;
     if (G.tick % 2 === 0) burst(x, y, ['#a3e635', '#ffffff', '#22c55e'], 4, 3);
     if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; if (b.rays) b.rays = []; bossMusic.stop(); sfx(b.type === 'ptero' ? 'screech' : b.type === 'lights' ? 'portal' : 'roar'); G.shake = 30; return true; }
@@ -1863,20 +1888,7 @@
   const oppositeDir = (dir) => (AIM.allowBelow ? OPPOSITE[dir] : pick(['up', 'left', 'right'].filter((d) => d !== dir)));
 
   const boomsOut = (owner = 'main') => G.shots.filter((s) => s.type === 'boom' && s.owner === owner).length;
-  const boomMax = () => WEAPONS.boomerang.max * (1 + modN('multi'));
-
-  /** Desvios (elevação) de cada projétil de uma arma, antes do leque ser encaixado nos limites. */
-  const LASER_FAN = 20 * DEG; // os raios do laser ficam mais afastados do que os tiros (cobrem a gruta toda)
-  function weaponOffsets(wk) {
-    const n = 1 + modN('multi');
-    if (wk === 'shotgun') { // 3 balas em ±20°; cada extra é mais uma bala e +5° de cada lado
-      const half = 20 * DEG + (n - 1) * 5 * DEG;
-      const k = 2 + n;
-      return fanOffsets(k, (2 * half) / (k - 1));
-    }
-    if (wk === 'laser') return fanOffsets(n, LASER_FAN); // 1 raio; cada +1 Projétil é mais um raio no leque
-    return fanOffsets(n);
-  }
+  const boomMax = () => G.run.boomMax();
 
   /**
    * Dispara a arma wk a partir de m (ponta da arma: x, y, a).
@@ -1884,14 +1896,11 @@
    */
   function emit(wk, m, owner, color) {
     const p = G.player;
-    const S = projSpeed();
-    const pad = shotPad();
-    const pierce = modN('pierce');
     const u0 = elevation(m.a);
     let angles;
     let ox = m.x;
     let oy = m.y;
-    const offs = weaponOffsets(wk);
+    const offs = G.run.weaponOffsets(wk);
     if (hasBig('chaos')) { // o dobro dos projéteis, cada um para um lado ao calhas, a sair do centro
       angles = [];
       for (let i = 0; i < offs.length * 2; i++) angles.push(randomAim());
@@ -1903,42 +1912,23 @@
       ox = p.x;
       oy = GROUND - 15 * PX;
     } else angles = fitAim(offs.map((o) => u0 + o));
-    const base = { owner, color, pad, pierce, hit: null, bounce: modN('bounce') };
-    switch (wk) {
-      case 'blaster': // normal: um tiro rápido
-        for (const a of angles) {
-          const ux = Math.cos(a); const uy = Math.sin(a);
-          G.shots.push({ ...base, type: 'bolt', x: ox + ux * 8, y: oy + uy * 8, vx: ux * 16 * S, vy: uy * 16 * S });
-        }
-        sfx('shoot');
-        return 120;
-      case 'shotgun': // balas em arco
-        for (const a of angles) {
-          const v = rnd(12.5, 14) * S;
-          G.shots.push({ ...base, type: 'pellet', x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 46 });
-        }
-        sfx('shotgun');
-        rumble(0.25, 60);
-        return 170;
-      case 'boomerang': // voa muito rápido até ao fim da gruta e volta à mão; atravessa monstros
-        for (const a of angles) {
-          G.shots.push({ ...base, type: 'boom', x: ox, y: oy, vx: Math.cos(a) * BOOM_SPEED * S, vy: Math.sin(a) * BOOM_SPEED * S, sp: BOOM_SPEED * S, back: false, spin: 0, hit: new Set(), t: 0 });
-        }
-        sfx('boom');
-        return 80;
-      case 'laser': // raios instantâneos de uma ponta à outra (o Tiros Rápidos não muda nada)
-        for (const a of angles) G.beams.push({ a, x: ox, y: oy, t: 12, max: 12, color, hit: new Set() });
-        sfx('laser');
-        rumble(0.2, 80);
-        return 160;
-      case 'missile': // míssil teleguiado
-        for (const a of angles) {
-          G.shots.push({ ...base, type: 'missile', x: ox, y: oy, a, v: 5 * S, vmax: 11 * S, life: 130, front: [Math.cos(a), Math.sin(a)] });
-        }
-        sfx('missile');
-        return 110;
-    }
-    return 120;
+    const vol = G.run.volley(wk, angles, owner, color);
+    if (vol) {
+      for (const sh of vol) {
+        const ux = Math.cos(sh.a);
+        const uy = Math.sin(sh.a);
+        const d = sh.type === 'bolt' ? 8 : 0;
+        G.shots.push({ ...sh, x: ox + ux * d, y: oy + uy * d, vx: ux * sh.v, vy: uy * sh.v });
+      }
+    } else for (const a of angles) G.beams.push({ a, x: ox, y: oy, t: 12, max: 12, color, hit: new Set() });
+    return weaponFx(wk);
+  }
+  /** Som e vibração de uma arma. Devolve o tamanho do clarão. */
+  function weaponFx(wk) {
+    const wpn = WEAPONS[wk];
+    sfx(wpn.sfx);
+    if (wpn.rumble) rumble(...wpn.rumble);
+    return wpn.flash;
   }
 
   function fire(dir) {
@@ -1946,7 +1936,7 @@
     const hero = HEROES[G.hero];
     const wpn = weaponOf(hero);
     if (hero.weapon === 'boomerang' && boomsOut() >= boomMax()) return;
-    p.cool = Math.round(wpn.cool * coolMul());
+    p.cool = G.run.cooldown(hero.weapon);
     p.aim = dir;
     p.aimT = Math.max(14, Math.min(wpn.cool, 24));
     if (dir !== 'up') p.facing = dir === 'left' ? -1 : 1;
@@ -1962,7 +1952,7 @@
     if (!wk) return;
     const wpn = WEAPONS[wk];
     if (wk === 'boomerang' && boomsOut('off') >= boomMax()) return;
-    p.cool2 = Math.round(wpn.cool * coolMul());
+    p.cool2 = G.run.cooldown(wk);
     const od = oppositeDir(dir);
     const m = muzzle(od, p.x, od === 'left' ? -1 : od === 'right' ? 1 : -p.facing, wpn.len);
     const color = HEROES.find((h) => h.weapon === wk).color;
@@ -1973,14 +1963,13 @@
   function killPlayer() {
     const p = G.player;
     if (p.dead || p.inv > 0) return;
-    if (p.shield) { // o Escudo de Faíscas aguenta o golpe
-      p.shield = false;
-      p.shieldT = shieldEvery();
+    const { x, y, floor } = mode.body();
+    if (G.run.absorbHit()) { // o Escudo de Faíscas aguenta o golpe
       p.inv = 60;
       G.shake = 10;
-      burst(p.x, GROUND - 50, ['#93c5fd', '#ffffff'], 26, 6);
-      flashAt(p.x, GROUND - 50, '#93c5fd', 220, 12);
-      popText(p.x, GROUND - 130, 'ESCUDO!', '#93c5fd');
+      burst(x, y, ['#93c5fd', '#ffffff'], 26, 6);
+      flashAt(x, y, '#93c5fd', 220, 12);
+      popText(x, y - 80, 'ESCUDO!', '#93c5fd');
       sfx('zap2');
       rumble(0.6, 150);
       return;
@@ -1992,25 +1981,28 @@
     sfx('die');
     rumble(1, 400);
     const c = HEROES[G.hero].color;
-    burst(p.x, GROUND - 50, [c, '#f8fafc', '#fde047'], 40, 8);
-    flashAt(p.x, GROUND - 50, c, 260, 14);
+    burst(x, y, [c, '#f8fafc', '#fde047'], 40, 8);
+    flashAt(x, y, c, 260, 14);
     // pedaços do stickman a voar
     for (let i = 0; i < 6; i++) {
-      G.parts.push({ x: p.x + rnd(-10, 10), y: GROUND - rnd(20, 80), vx: rnd(-6, 6), vy: rnd(-10, -4), life: 80, color: c, limb: 4, rot: rnd(0, 6), vr: rnd(-0.3, 0.3), g: 0.4 });
+      G.parts.push({ x: x + rnd(-10, 10), y: floor - rnd(20, 80), vx: rnd(-6, 6), vy: rnd(-10, -4), life: 80, color: c, limb: 4, rot: rnd(0, 6), vr: rnd(-0.3, 0.3), g: 0.4, floor });
     }
   }
 
   function respawn() {
-    const p = G.player;
     G.lives -= 1 + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
     if (G.lives <= 0) {
       G.scene = 'over';
       bossMusic.stop();
       G.overT = 0;
-      if (G.score > G.best && !G.devRun) { G.best = G.score; G.newBest = true; store.set('best', G.best); }
+      if (G.score > G.best && !G.devRun) { G.best = G.score; G.newBest = true; store.set(bestKey(mode.id), G.best); }
       return;
     }
-    // limpa os perigos imediatos e recomeça no meio
+    mode.respawn();
+  }
+  /** Limpa os perigos imediatos e recomeça no meio. */
+  function respawnCave() {
+    const p = G.player;
     G.bolts = [];
     G.runners = [];
     G.runnerT = 200;
@@ -2064,7 +2056,7 @@
    */
   function damage(e, src = 'shot', dmg = 1) {
     if (e.dead) return false;
-    e.hp = Math.round((e.hp - dmg * dmgMul()) * 1000) / 1000; // Dano: +10% por carta (a vida pode ficar com décimas)
+    e.hp = Math.round((e.hp - dmg * G.run.dmgMul()) * 1000) / 1000; // Dano: +10% por carta (a vida pode ficar com décimas)
     if (e.hp > 0) {
       e.hitT = 8;
       const y = enemyY(e);
@@ -2078,12 +2070,13 @@
     return true;
   }
 
+  /** Uma morte conta para a partida (Regeneração) em qualquer modo. */
+  function countKill() {
+    if (G.run.countKill()) gainLife('REGENERAÇÃO +1');
+  }
   function onKill(e, src) {
-    G.kills++;
+    countKill();
     G.levelKills++;
-    if (modN('regen')) {
-      if (++G.regenKills >= regenEvery()) { G.regenKills = 0; gainLife('REGENERAÇÃO +1'); }
-    }
     if (src === 'shot' && hasBig('explode')) G.explosions.push({ x: e.x, y: enemyY(e), r: e.r * 2 });
   }
 
@@ -2281,6 +2274,10 @@
     }
     return best;
   }
+  /** A torreta fica do lado oposto ao do jogador. */
+  function placeTurret() {
+    G.turret = { x: G.player.x < W / 2 ? W * 0.68 : W * 0.32, cool: 60, a: -Math.PI / 2, recoil: 0 };
+  }
   const TURRET_EVERY = 100; // passos entre tiros (~1,7 s)
   function updateTurret() {
     const t = G.turret;
@@ -2356,6 +2353,9 @@
     G.banner = { text: `NÍVEL ${G.level} LIMPO!`, t: 80 };
     sfx('level');
     rumble(0.4, 200);
+    mode.clearField();
+  }
+  function clearCave() {
     for (const f of G.flyers) killFlyer(f, true);
     for (const r of G.runners) killRunner(r, true);
     for (const g of G.gophers) killGopher(g, true);
@@ -2367,24 +2367,9 @@
   }
 
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
-  function dealCards(big) {
-    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const multiOk = G.multiSeen === undefined || G.level === G.multiSeen || G.level - G.multiSeen >= MULTI_EVERY;
-    const smalls = shuffle(Object.keys(MODS).filter((k) => modN(k) < MODS[k].max && (k !== 'multi' || multiOk))).map((k) => ({ k, big: false }));
-    let cards = [];
-    if (big) cards = shuffle(Object.keys(BIGS).filter((k) => !hasBig(k))).slice(0, 3).map((k) => ({ k, big: true }));
-    cards = cards.concat(smalls).slice(0, 3);
-    if (cards.some((c) => c.k === 'multi')) G.multiSeen = G.level; // o +1 Projétil só volta daqui a 3 níveis
-    for (const c of cards) {
-      if (c.k === 'dual') { // escolhe já a arma para a carta a mostrar
-        const others = HEROES.filter((h, i) => i !== G.hero);
-        c.weapon = pick(others).weapon;
-      }
-    }
-    return cards;
-  }
+  const dealCards = (big) => G.run.dealCards(big, mode.weapon());
   function openPick() {
-    const big = (G.level + 1) % BIG_EVERY === 0 || G.bossReward;
+    const big = G.run.bigNext();
     G.bossReward = false;
     const cards = dealCards(big);
     if (!cards.length) { nextLevel(); return; }
@@ -2393,17 +2378,10 @@
     sfx(big ? 'life' : 'select');
   }
 
-  // Reroll: cartas novas, mas os monstros ficam mais fortes ao calhas (velocidade, dano ou vida),
-  // e cada reroll é pior do que o anterior (o k-ésimo reroll dá k vezes mais).
-  const MON_BUFFS = {
-    speed: (k) => { G.mon.speed += 0.05 * k; return `MONSTROS +${5 * k}% VELOCIDADE`; },
-    hp: (k) => { G.mon.hp += 0.1 * k; return `MONSTROS: +${10 * k}% CHANCE DE +1 VIDA`; },
-    dmg: () => { G.mon.dmg += 1; return `MONSTROS: CADA GOLPE TIRA ${1 + G.mon.dmg} VIDAS`; },
-  };
+  // Reroll: cartas novas, mas os monstros ficam mais fortes ao calhas (ver Run.reroll).
   function reroll() {
     const pk = G.pick;
-    const k = ++G.rerolls;
-    const txt = MON_BUFFS[pick(Object.keys(MON_BUFFS))](k);
+    const txt = G.run.reroll();
     pk.cards = dealCards(pk.big);
     pk.sel = Math.min(pk.sel, pk.cards.length - 1);
     pk.buff = { text: txt, t: 180 };
@@ -2421,38 +2399,29 @@
     let x = (W - total) / 2;
     return list.map((k) => { const b = { k, x, y: 566, w: ws[k], h: 56 }; x += ws[k] + gap; return b; });
   }
-  function pressButton(k) { if (k === 'reroll') reroll(); else startAnte(); }
+  function pressButton(k) { if (k === 'reroll') reroll(); else mode.startAnte(); }
 
   function applyCard(c) {
-    const p = G.player;
-    if (c.big) {
-      G.bigs[c.k] = true;
-      if (c.k === 'dual') G.offWeapon = c.weapon;
-      if (c.k === 'turret') G.turret = { x: p.x < W / 2 ? W * 0.68 : W * 0.32, cool: 60, a: -Math.PI / 2, recoil: 0 };
-      if (c.k === 'fountain') G.fountainT = 5 * 60;
-    } else {
-      G.mods[c.k] = modN(c.k) + 1;
-      if (c.k === 'shield') { p.shield = true; p.shieldT = 0; }
-    }
+    G.run.applyCard(c);
+    mode.onCard(c);
   }
   function takeCard(c) {
-    const p = G.player;
     applyCard(c);
     const info = c.big ? BIGS[c.k] : MODS[c.k];
-    popText(p.x, GROUND - 150, info.name.toUpperCase(), info.color);
+    const b = mode.body();
+    popText(b.x, b.y - 100, info.name.toUpperCase(), info.color);
     G.pick = null;
     nextLevel();
   }
 
   function nextLevel() {
     G.level++;
-    G.bossDone = false;
-    G.levelKills = 0;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
-    G.flyerT = 50;
-    G.runnerT = 200;
+    const next = modeForLevel(G.level);
+    if (next !== mode.id) enterMode(next);
+    else mode.nextLevel();
     G.player.inv = Math.max(G.player.inv, 60);
-    if (modN('shield')) { G.player.shield = true; G.player.shieldT = 0; }
+    G.run.fillShield();
     sfx('level');
   }
 
@@ -2496,23 +2465,35 @@
       if (clicks.length) {
         const c = clicks[clicks.length - 1];
         if (hit(c, BTN_RESUME)) G.paused = false;
-        else if (hit(c, BTN_QUIT)) { G.scene = 'title'; bossMusic.stop(); }
+        else if (hit(c, BTN_QUIT)) { toTitle(); }
       }
       return;
     }
     if (G.cut) { updateCut(); updateFx(); if (G.shake > 0) G.shake--; return; }
     if (G.pick) { updatePick(); updateFx(); return; }
+    mode.step();
+  }
+
+  /** Relógios comuns a todos os modos: velocidade dos monstros (+1% a cada 20 s). */
+  function tickRun() {
+    if (G.run.tickSpeed()) G.speedBlink = 90;
+    if (G.speedBlink > 0) G.speedBlink--;
+  }
+  function tickScreen() {
+    updateFx();
+    if (G.banner) G.banner.t--;
+    if (G.shake > 0) G.shake--;
+    if (G.flash > 0) G.flash--;
+  }
+
+  function stepCave() {
     if (G.hintT > 0) G.hintT--;
 
     const p = G.player;
     const d = diff();
     const clearing = G.clearT > 0;
 
-    // --- velocidade dos monstros: +1% a cada 20 s
-    G.playT++;
-    const mul = 1 + 0.01 * Math.floor(G.playT / SPEED_EVERY);
-    if (mul !== G.speedMul) { G.speedMul = mul; G.speedBlink = 90; }
-    if (G.speedBlink > 0) G.speedBlink--;
+    tickRun();
 
     // --- jogador
     if (!p.dead) {
@@ -2527,7 +2508,7 @@
       if (p.aimT > 0) p.aimT--;
       if (p.inv > 0) p.inv--;
       if (p.star > 0) p.star--;
-      if (modN('shield') && !p.shield && --p.shieldT <= 0) { p.shield = true; sfx('catch'); }
+      if (G.run.tickShield()) sfx('catch');
       // tocar dispara logo; manter carregado dispara em rajada
       if (want && p.cool <= 0) fire(want);
       if (want && G.offWeapon && p.cool2 <= 0) fireOff(want);
@@ -2589,10 +2570,7 @@
       for (const r of G.runners) if (!r.dead && r.emerge <= 0 && Math.abs(r.x - p.x) < 30) { killPlayer(); break; }
     }
 
-    updateFx();
-    if (G.banner) G.banner.t--;
-    if (G.shake > 0) G.shake--;
-    if (G.flash > 0) G.flash--;
+    tickScreen();
 
     const alive = (o) => !o.dead;
     G.shots = G.shots.filter(alive);
@@ -2611,7 +2589,7 @@
   function updateFx() {
     for (const q of G.parts) {
       q.x += q.vx; q.y += q.vy; q.vy += q.g || 0; q.vx *= 0.98;
-      if (q.limb) { q.rot += q.vr; if (q.y > GROUND - 3) { q.y = GROUND - 3; q.vy *= -0.35; q.vx *= 0.7; q.vr *= 0.7; } }
+      if (q.limb) { q.rot += q.vr; if (q.y > q.floor - 3) { q.y = q.floor - 3; q.vy *= -0.35; q.vx *= 0.7; q.vr *= 0.7; } }
       q.life--;
     }
     for (const t of G.texts) { t.t--; t.y -= 0.7; }
@@ -2626,7 +2604,11 @@
   }
 
   // ==================================================================== menus
-  const BTN_PLAY = { x: 512, y: 596, w: 256, h: 60 };
+  // Botões por baixo dos heróis: um por modo de jogo
+  const MODE_BTNS = [
+    { id: 'cave', label: 'JOGAR', x: 340, y: 596, w: 288, h: 60 },
+    { id: 'crossing', label: 'CROSSING MODE', x: 652, y: 596, w: 288, h: 60 },
+  ];
   const BTN_RESUME = { x: 496, y: 340, w: 288, h: 56 };
   const BTN_QUIT = { x: 496, y: 412, w: 288, h: 56 };
   const BTN_AGAIN = { x: 340, y: 520, w: 288, h: 60 };
@@ -2637,7 +2619,7 @@
   // ==================================================================== modo de programador
   const DEV_BOSSES = ['NENHUM', 'PTERO RAINHA', 'REX LASER', 'MESTRE DAS LUZES'];
   const DEV_BOSS_LEVELS = [null, [5, 25], [10, 20, 30], [15, 35]]; // níveis onde cada chefe aparece
-  const DEV_ROWS = ['level', 'ante', 'boss', 'play'];
+  const DEV_ROWS = ['mode', 'level', 'ante', 'boss', 'play'];
   /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
   function devFix(d) {
     const lo = d.ante ? 5 : 1;
@@ -2647,13 +2629,14 @@
   }
   function devStep(d, dir) {
     const r = DEV_ROWS[d.row];
+    if (r === 'mode') { d.mode = d.mode ? 0 : 1; d.boss = 0; }
     if (r === 'level') {
       const ls = DEV_BOSS_LEVELS[d.boss];
       if (ls) d.level = ls[(ls.indexOf(d.level) + ls.length + dir) % ls.length];
       else d.level += dir;
     }
     if (r === 'ante') d.ante = d.ante ? 0 : 1;
-    if (r === 'boss') d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
+    if (r === 'boss' && !d.mode) d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
     devFix(d);
     sfx('select');
   }
@@ -2684,7 +2667,7 @@
     store.set('hero', G.hero);
     ensureAudio();
     sfx('level');
-    newGame();
+    newGame(MODE_BTNS[d.mode].id);
     G.devRun = true;
     for (let L = 1; L < d.level; L++) {
       const cards = dealCards((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
@@ -2692,7 +2675,9 @@
     }
     G.level = d.level;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
-    if (d.ante) { G.cut = null; endAnte(); G.hintT = 300; }
+    if (d.mode) mode.nextLevel();
+    if (d.ante && d.mode) mode.startAnte();
+    else if (d.ante) { G.cut = null; endAnte(); G.hintT = 300; }
     if (d.boss) { G.levelKills = levelQuota(G.level); G.flyerT = G.runnerT = 9999; } // o chefe entra logo
   }
 
@@ -2700,12 +2685,13 @@
     if (G.dev) { updateDev(); return; }
     if (pressed('left') || pressed('fl')) { G.hero = (G.hero + HEROES.length - 1) % HEROES.length; sfx('select'); }
     if (pressed('right') || pressed('fr')) { G.hero = (G.hero + 1) % HEROES.length; sfx('select'); }
-    let start = pressed('ok') || (pressed('up') && !keys.ArrowUp && !keys.KeyW);
+    let start = pressed('ok');
+    if (!start && (pressed('up') || pressed('down'))) { G.modeSel = (G.modeSel + 1) % MODE_BTNS.length; sfx('select'); }
     for (const c of clicks) {
       HEROES.forEach((h, i) => { if (hit(c, heroCard(i))) { G.hero = i; sfx('select'); } });
-      if (hit(c, BTN_PLAY)) start = true;
+      MODE_BTNS.forEach((b, i) => { if (hit(c, b)) { G.modeSel = i; start = true; } });
     }
-    if (start) { store.set('hero', G.hero); ensureAudio(); sfx('level'); newGame(); }
+    if (start) { store.set('hero', G.hero); store.set('mode', MODE_BTNS[G.modeSel].id); ensureAudio(); sfx('level'); newGame(MODE_BTNS[G.modeSel].id); }
   }
 
   function updateOver() {
@@ -3173,6 +3159,8 @@
     side: { back: [[2, -14], [5, -14]], front: [[3, -15], [6, -15]] },
     up: { back: [[-2, -12], [-3, -10]], front: [[4, -17], [4, -21]] },
     down: { back: [[-2, -12], [-3, -10]], front: [[2, -12], [3, -9]] },
+    isoUp: { back: [[2, -14], [4, -16]], front: [[3, -16], [5, -18]] }, // ao longo da grelha isométrica
+    isoDown: { back: [[2, -13], [4, -12]], front: [[3, -14], [5, -12]] },
   };
 
   /** Arma na mão. Q(a, b) pinta um pixel: a = ao longo do cano, b = de lado (para baixo / para a frente). */
@@ -3209,7 +3197,7 @@
     const L = (a, b) => pline(gx + a[0] * s, gy + a[1], gx + b[0] * s, gy + b[1]);
     const c = hero.color;
     const fr = o.moving ? 1 + (Math.floor(o.walk) & 3) : 0;
-    const arms = o.aim === 'up' ? ARMS.up : o.aim === 'down' ? ARMS.down : o.aim ? ARMS.side : o.moving ? (fr <= 2 ? ARMS.walkA : ARMS.walkB) : ARMS.idle;
+    const arms = o.aim === 'up' ? ARMS.up : o.aim === 'down' ? ARMS.down : o.aim ? ARMS[o.aim] || ARMS.side : o.moving ? (fr <= 2 ? ARMS.walkA : ARMS.walkB) : ARMS.idle;
     const sh = [0, -15];
 
     ctx.fillStyle = c;
@@ -3237,7 +3225,9 @@
     // braço da frente e a arma de cada um
     L(sh, arms.front[0]); L(arms.front[0], arms.front[1]);
     const [hx, hy] = arms.front[1];
-    const Q = o.aim === 'up' ? (a, b) => P(hx + b, hy - a) : o.aim === 'down' ? (a, b) => P(hx - b, hy + a) : (a, b) => P(hx + a, hy + b);
+    const Q = o.aim === 'up' ? (a, b) => P(hx + b, hy - a) : o.aim === 'down' ? (a, b) => P(hx - b, hy + a)
+      : o.aim === 'isoUp' ? (a, b) => P(hx + a, hy + b - (a >> 1)) : o.aim === 'isoDown' ? (a, b) => P(hx + a, hy + b + (a >> 1))
+        : (a, b) => P(hx + a, hy + b);
     drawGun(hero.weapon, o.aim === 'up' || o.aim === 'down', !!o.aim, o.ready !== false, Q);
 
     // acessórios de cada um (os mesmos da arena)
@@ -3485,10 +3475,11 @@
     for (const [size, col] of [[outer, bm.color || HEROES[G.hero].color], [inner, '#ffffff']]) {
       ctx.fillStyle = col;
       const o = size >> 1;
-      for (let i = 0; i < 400; i++) {
+      const steps = bm.len ? (bm.len / PX) * m : 400; // len: comprimento no ecrã (sem ele vai até ao fim)
+      for (let i = 0; i < steps; i++) {
         const cx = gx + Math.round(i * sx);
         const cy = gy + Math.round(i * sy);
-        if (cx < -4 || cx > GW + 4 || cy < -4 || cy > (AIM.allowBelow ? DEEP / PX : GG)) break;
+        if (cx < -4 || cx > GW + 4 || cy < -4 || cy > (AIM.allowBelow || bm.len ? DEEP / PX : GG)) break;
         ctx.fillRect((cx - o) * PX, (cy - o) * PX, size * PX, size * PX);
       }
     }
@@ -3533,9 +3524,9 @@
     dot(gx, GG - 9); dot(gx, GG - 10); dot(gx, GG - 11);
   }
 
-  function drawShield(x) {
+  function drawShield(x, y) {
     const gx = snap(x);
-    const gy = snap(GROUND - 50);
+    const gy = snap(y);
     ctx.fillStyle = (G.tick >> 3) & 1 ? '#93c5fd' : '#bfdbfe';
     ctx.globalAlpha = 0.7;
     for (let i = 0; i < 24; i++) {
@@ -3695,37 +3686,41 @@
     for (let i = 1; i <= r; i++) { dot(gx + i, gy); dot(gx - i, gy); dot(gx, gy + i); dot(gx, gy - i); }
   }
 
-  /** Brilho somado por cima da arte: tiros, raios e clarões. */
-  function drawBloom() {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    drawCrystals(true);
+  /** Brilho dos tiros, lasers, raios e clarões (coordenadas do ecrã; igual em todos os modos). */
+  function bloomShots(shots, beams, bolts) {
     const c = HEROES[G.hero].color;
     const big = 1 + 0.25 * modN('fat');
-    for (const s of G.shots) {
+    for (const s of shots) {
       const sc = s.color || c;
       if (s.type === 'boom') glow(s.x, s.y, '#f59e0b', 60 * big, 0.35);
       else if (s.type === 'missile') glow(s.x - s.vx * 2, s.y - s.vy * 2, '#f97316', 70 * big, 0.5);
       else if (s.type === 'pellet') glow(s.x, s.y, sc, 44 * big, 0.5);
       else { glow(s.x - s.vx * 0.4, s.y - s.vy * 0.4, sc, 70 * big, 0.55); glow(s.x, s.y, '#ffffff', 26 * big, 0.35); }
     }
-    for (const bm of G.beams) { // o laser brilha ao longo de todo o raio
+    for (const bm of beams) { // o laser brilha ao longo de todo o raio
       const k = bm.t / bm.max;
       ctx.save();
       ctx.globalAlpha = 0.65 * k;
       ctx.translate(bm.x, bm.y);
       ctx.rotate(bm.a);
-      ctx.drawImage(lineGlowTex(bm.color || c), -10, -62 * k, 1800, 124 * k);
-      ctx.drawImage(lineGlowTex('#ffffff'), -10, -20 * k, 1800, 40 * k);
+      ctx.drawImage(lineGlowTex(bm.color || c), -10, -62 * k, bm.len || 1800, 124 * k);
+      ctx.drawImage(lineGlowTex('#ffffff'), -10, -20 * k, bm.len || 1800, 40 * k);
       ctx.restore();
     }
-    for (const b of G.bolts) glow(b.x - b.vx * 1.5, b.y - b.vy * 1.5, b.color, 64, 0.45);
+    for (const b of bolts) glow(b.x - b.vx * 1.5, b.y - b.vy * 1.5, b.color, 64, 0.45);
     for (const f of G.flashes) {
       const k = f.t / f.max;
       glow(f.x, f.y, f.color, f.size * (0.6 + 0.4 * k), 0.75 * k);
       glow(f.x, f.y, '#ffffff', f.size * 0.3 * k, 0.6 * k);
     }
     for (const r of G.rings) glow(r.x, r.y, r.color, r.r * 3, 0.5 * (r.t / r.max));
+  }
+  /** Brilho somado por cima da arte da gruta. */
+  function drawBloom() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawCrystals(true);
+    bloomShots(G.shots, G.beams, G.bolts);
     if (G.boss && G.boss.laser) {
       const L = G.boss.laser;
       const lens = rexLens(G.boss);
@@ -3743,7 +3738,7 @@
     if (G.fountain) glow(G.fountain.x, GROUND - 30, '#38bdf8', 150, 0.35 + 0.1 * Math.sin(G.tick * 0.2));
     if (hasBig('orbit') && !G.player.dead) for (let i = 0; i < 3; i++) { const o = orbPos(i); glow(o.x, o.y, '#2dd4bf', 64, 0.55); }
     if (G.player.star > 0 && !G.player.dead) glow(G.player.x, GROUND - 50, '#fde047', 170, 0.3 + 0.15 * Math.sin(G.tick * 0.4));
-    if (G.player.shield && !G.player.dead) glow(G.player.x, GROUND - 50, '#93c5fd', 140, 0.18);
+    if (G.shield && !G.player.dead) glow(G.player.x, GROUND - 50, '#93c5fd', 140, 0.18);
     for (const fl of G.flyers) { // a Medusa brilha enquanto carrega
       if (fl.kind === 'medusa' && fl.shootT < 24) glow(fl.x, fl.y, '#34d399', 120, 0.25 + 0.2 * Math.sin(G.tick * 0.6));
     }
@@ -3757,15 +3752,43 @@
     drawCrystals(false);
   }
 
-  function drawPlay() {
-    const z = G.scene === 'play' || G.scene === 'over' ? G.camZ || 1 : 1;
+  /** Tremor do ecrã (alinhado à grelha de pixels). */
+  function shakeScreen() {
+    if (G.shake > 0) ctx.translate(Math.round(rnd(-1, 1) * G.shake * 0.15) * PX, Math.round(rnd(-1, 1) * G.shake * 0.15) * PX);
+  }
+  function drawParts() {
+    for (const q of G.parts) {
+      ctx.globalAlpha = clamp(q.life / 25, 0, 1);
+      ctx.fillStyle = q.color;
+      if (q.limb) {
+        const dx = Math.round(Math.cos(q.rot) * 2);
+        const dy = Math.round(Math.sin(q.rot) * 2);
+        pline(snap(q.x) - dx, snap(q.y) - dy, snap(q.x) + dx, snap(q.y) + dy);
+      } else {
+        const gx = snap(q.x);
+        const gy = snap(q.y);
+        ctx.fillRect(gx * PX, gy * PX, q.size * PX, q.size * PX);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawTexts() {
+    for (const t of G.texts) {
+      ctx.globalAlpha = clamp(t.t / 20, 0, 1);
+      text(t.text, t.x, t.y, 3, t.color, 'center');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawCave() {
+    const z = G.camZ;
     if (z < 1) { // câmara afastada: o que fica fora da gruta é rocha
       ctx.fillStyle = '#0b0915';
       ctx.fillRect(0, 0, W, H);
     }
     ctx.save();
     if (z < 1) { ctx.translate((W / 2) * (1 - z), 0); ctx.scale(z, z); }
-    if (G.shake > 0) ctx.translate(Math.round(rnd(-1, 1) * G.shake * 0.15) * PX, Math.round(rnd(-1, 1) * G.shake * 0.15) * PX);
+    shakeScreen();
     drawWorld();
     if (z < 1) { // paredes laterais continuam para fora do ecrã antigo
       ctx.fillStyle = '#16112a';
@@ -3796,7 +3819,7 @@
     if (!p.dead && !(p.inv > 0 && p.star <= 0 && (G.tick >> 2) % 2)) {
       const ready = hero.weapon !== 'boomerang' || boomsOut() < boomMax();
       drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready, off: G.offWeapon });
-      if (p.shield) drawShield(p.x);
+      if (G.shield) drawShield(p.x, GROUND - 50);
     }
     if (hasBig('orbit') && !p.dead) drawOrbs();
     if (G.cut) {
@@ -3808,20 +3831,7 @@
     }
     G.rings.forEach(drawRing);
 
-    for (const q of G.parts) {
-      ctx.globalAlpha = clamp(q.life / 25, 0, 1);
-      ctx.fillStyle = q.color;
-      if (q.limb) {
-        const dx = Math.round(Math.cos(q.rot) * 2);
-        const dy = Math.round(Math.sin(q.rot) * 2);
-        pline(snap(q.x) - dx, snap(q.y) - dy, snap(q.x) + dx, snap(q.y) + dy);
-      } else {
-        const gx = snap(q.x);
-        const gy = snap(q.y);
-        ctx.fillRect(gx * PX, gy * PX, q.size * PX, q.size * PX);
-      }
-    }
-    ctx.globalAlpha = 1;
+    drawParts();
     G.flashes.forEach(drawFlashCore);
     drawBloom();
     ctx.globalAlpha = 1;
@@ -3841,13 +3851,13 @@
       }
     }
 
-    for (const t of G.texts) {
-      ctx.globalAlpha = clamp(t.t / 20, 0, 1);
-      text(t.text, t.x, t.y, 3, t.color, 'center');
-    }
-    ctx.globalAlpha = 1;
+    drawTexts();
     ctx.restore();
+  }
 
+  /** Um fotograma de jogo: a cena do modo, e por cima o que é comum (HUD, cartas, pausa). */
+  function drawPlay() {
+    mode.draw();
     if (G.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${G.flash / 25})`; ctx.fillRect(0, 0, W, H); }
     drawHud();
     if (G.banner && G.banner.t > 0) {
@@ -3919,13 +3929,13 @@
     if (G.lives > 8) text(`×${G.lives}`, right - 8 * 32 + 8, 18, 2, c, 'right');
 
     // progresso do nível (mortes que faltam) numa barra fina por baixo
-    const q = levelQuota(G.level);
-    const k = clamp(G.levelKills / q, 0, 1);
+    const pr = mode.progress();
+    const k = clamp(pr.k, 0, 1);
     ctx.fillStyle = '#67e8f9';
     ctx.fillRect(0, 48, Math.round((W * k) / PX) * PX, PX);
-    if (!G.boss) text(`${Math.min(G.levelKills, q)}/${q}`, W / 2, 58, 2, '#67e8f9', 'center');
+    if (pr.label) text(pr.label, W / 2, 58, 2, '#67e8f9', 'center');
     // os modificadores que já temos só aparecem na pausa
-    if (G.player.shield === false && modN('shield')) text('ESCUDO A CARREGAR', W - (touchOn ? 112 : 36), 58, 2, '#475569', 'right');
+    if (G.shield === false && modN('shield')) text('ESCUDO A CARREGAR', W - (touchOn ? 112 : 36), 58, 2, '#475569', 'right');
   }
 
   /** Etiquetas curtas dos modificadores (HUD e pausa). */
@@ -4011,7 +4021,7 @@
     });
     // descrição do botão escolhido (ou do reroll, se ainda se está nas cartas)
     const cur = pk.row === 1 ? btns[pk.bsel].k : null;
-    if (cur === 'ante') text('NOVO MONSTRO · CÂMARA MAIS LARGA · DISPARAS PARA BAIXO · PONTOS ×1,5', W / 2, 638, 2, '#fdba74', 'center');
+    if (cur === 'ante') text(mode.anteText, W / 2, 638, 2, '#fdba74', 'center');
     else text(`CARTAS NOVAS, MAS OS MONSTROS FICAM MAIS FORTES (VELOCIDADE, DANO OU VIDA)${G.rerolls ? ' · CADA VEZ PIOR' : ''}`, W / 2, 638, 2, cur ? '#fda4af' : '#64748b', 'center');
     if (pk.buff && pk.buff.t > 0) {
       ctx.globalAlpha = clamp(pk.buff.t / 30, 0, 1);
@@ -4047,9 +4057,10 @@
     titleText('MODO DEV', W / 2, 90, 8, '#a3e635', '#16a34a');
     text('OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
     const vals = {
+      mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
       level: [`NÍVEL INICIAL`, String(d.level)],
       ante: ['PARADA AUMENTADA', d.ante ? 'SIM' : 'NÃO'],
-      boss: ['CHEFE', DEV_BOSSES[d.boss]],
+      boss: ['CHEFE', d.mode ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
       play: ['JOGAR', ''],
     };
     DEV_ROWS.forEach((r, i) => {
@@ -4061,8 +4072,8 @@
       text(label, b.x + 24, b.y + 20, 3, '#e2e8f0');
       text(`◀ ${val} ▶`, b.x + b.w - 24, b.y + 20, 3, sel ? '#fde047' : '#cbd5e1', 'right');
     });
-    text('↑/↓ ESCOLHE · ←/→ MUDA · ENTER CONFIRMA · ESC SAI', W / 2, 560, 2, '#64748b', 'center');
-    text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 590, 2, '#64748b', 'center');
+    text('↑/↓ ESCOLHE · ←/→ MUDA · ENTER CONFIRMA · ESC SAI', W / 2, 632, 2, '#64748b', 'center');
+    text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 660, 2, '#64748b', 'center');
   }
 
   function drawTitle() {
@@ -4102,20 +4113,23 @@
       text(h.name, b.x + b.w / 2, b.y + b.h - 26, 2, sel ? h.color : '#cbd5e1', 'center');
     });
     const hero = HEROES[G.hero];
-    const wpn = weaponOf(hero);
+    const sel = MODE_BTNS[G.modeSel].id;
+    const wpn = sel === 'cave' ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
     text(`ARMA: ${wpn.name}`, W / 2, 496, 3, hero.color, 'center');
     text(wpn.desc, W / 2, 528, 2, '#e2e8f0', 'center');
 
     // controlos
-    const lines = touchOn
+    const lines = sel !== 'cave' ? MODES[sel].help(touchOn) : touchOn
       ? ['TELEMÓVEL: ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
       : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
     lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
     if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
-    button(BTN_PLAY, 'JOGAR', (t >> 4) % 2 === 0);
-    text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER' : '←/→ ESCOLHE · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
-    if (G.best) text(`RECORDE: ${G.best}`, W / 2, 696, 2, '#fde047', 'center');
+    MODE_BTNS.forEach((b, i) => button(b, b.label, i === G.modeSel && (t >> 4) % 2 === 0));
+    text('▶', MODE_BTNS[G.modeSel].x - 20, 616, 3, '#fde047', 'center');
+    text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER E DEPOIS NO MODO DE JOGO' : '←/→ ESCOLHE O ADAMASTOR · ↑/↓ ESCOLHE O MODO · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
+    const bests = MODE_BTNS.filter((b) => bestOf(b.id)).map((b) => `${MODES[b.id].name}: ${bestOf(b.id)}`);
+    if (bests.length) text(`RECORDES · ${bests.join(' · ')}`, W / 2, 696, 2, '#fde047', 'center');
   }
 
   function drawOver() {
@@ -4146,6 +4160,16 @@
   }
 
   // ==================================================================== ciclo (60 passos lógicos/s)
+  const kit = {
+    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
+    clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
+    sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
+    dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
+    drawParts, drawTexts, bloomShots, shakeScreen,
+  };
+  for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }
+  G.modeSel = Math.max(0, MODE_BTNS.findIndex((b) => b.id === store.get('mode', 'cave')));
+
   initTouch();
   let last = performance.now();
   let acc = 0;
@@ -4165,5 +4189,5 @@
   }
   requestAnimationFrame(frame);
 
-  window.__GRUTA = { G };
+  window.__GRUTA = { G, MODES, enterMode };
 })();
