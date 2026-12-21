@@ -12,7 +12,10 @@
 <body>
   <canvas id="game" width="1280" height="720"></canvas>
   <noscript>Este jogo precisa de JavaScript.</noscript>
-  <!-- Script normal (não é módulo): também abre com duplo clique no index.html. -->
+  <!-- Scripts normais (não são módulos): também abre com duplo clique no index.html.
+       A ordem conta: a partida, os outros modos de jogo e por fim o motor. -->
+  <script src="run.js"></script>
+  <script src="crossing.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

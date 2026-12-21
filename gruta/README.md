@@ -162,7 +162,48 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 No código, `AIM.allowBelow = true` deixa disparar abaixo da horizontal (360°) para quando houver monstros a
 rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar para baixo quando disparas para cima.
 
-## Controlos
+## Crossing mode
+
+Segundo modo de jogo, no botão **CROSSING MODE** por baixo dos cinco Adamastores (↑/↓ escolhe o modo, ou clica).
+Tabuleiro isométrico de 11 × 11 casas: andas casa a casa e todos usam a Pistola de Raios.
+
+- O **portão** do outro lado só abre depois de X mortes (4 no nível 1, até 10). Atravessa, e o portão seguinte é o do
+  lado de onde vieste. Ao fim de 3 travessias (até 5) o nível está limpo e escolhes um modificador.
+- Os monstros andam pelas pistas; tocar-lhes mata. Antes de dispararem param, brilham e **acendem as casas** por onde o raio vai passar:
+
+| Monstro | Como dispara |
+|---|---|
+| Trovejante Grande | Em frente, a direito, para o lado onde estás |
+| Faísca Pequena | Para a frente e para trás, ao longo da pista |
+| Medusa Elétrica | Nas duas diagonais |
+
+- Na fila do meio e nas margens não andam monstros, mas os raios passam. Cada travessia vale 500 pontos.
+- Os modificadores são os mesmos da gruta. O Ricochete bate nas beiras do tabuleiro, a Dupla Arma dispara sempre para o
+  lado oposto e o Caos dispara para qualquer lado (360°).
+- "Aumentar a parada" traz o Gopher, que escava por baixo da casa onde estás. Ainda não há chefes neste modo.
+- O recorde é guardado à parte.
+
+| Ação | Teclado | Comando Xbox | Telemóvel |
+|---|---|---|---|
+| Andar | `W` `A` `S` `D` | Analógico esquerdo / D-pad | Joystick da esquerda |
+| Disparar | Setas (ou `I` `J` `K` `L`) | Y, X, A, B ou analógico direito | Joystick da direita |
+| Disparar para onde olhas | `Espaço` | LB, RB, LT ou RT | |
+
+"Cima" no tabuleiro é a diagonal cima-direita do ecrã; nos primeiros segundos as casas à tua volta mostram as teclas.
+
+## Estrutura do código
+
+```
+run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
+game.js       motor (entrada, som, desenho, menus) e o modo Gruta
+crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
+```
+
+Um modificador novo define-se uma vez em `run.js`; cada modo lê-o com `run.count('...')` ou `run.has('...')`.
+Um modo novo é um ficheiro que se regista em `GRUTA_MODES` e cumpre o contrato descrito em `game.js` ("modos de jogo").
+`enterMode(id)` troca de modo a meio de uma partida sem perder nada. Para trocar a cada 5 níveis basta mudar `modeForLevel`.
+
+## Controlos da gruta
 
 | Ação | Teclado | Comando Xbox | Telemóvel |
 |---|---|---|---|
@@ -179,6 +220,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
+- **Modo**: Gruta ou Crossing (no Crossing não há chefe).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
 - **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 25), Rex Laser (nível 10, 20 ou 30) ou Mestre das Luzes (nível 15 ou 35). O chefe entra logo.
