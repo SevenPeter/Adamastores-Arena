@@ -12,7 +12,7 @@
   'use strict';
 
   // ==================================================================== constantes
-  const VERSION = '0.17'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.18'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -1026,8 +1026,8 @@
       G.boss = {
         type, mul, x: W / 2, y: -140, dir: 1, goal: W / 2,
         hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
-        dark: 0, rays: [], atkT: 150, tele: null, laser: null,
-        jumps: [0.66, 0.33], summons: [], // aos 66% e 33% apaga o holofote e reaparece noutro sítio
+        dark: 0, rays: [], atkT: 150, special: 0, laser: null,
+        jumps: [0.66, 0.33], summons: [], // aos 66% e 33%: ataque especial (o teto todo em xadrez)
       };
       G.banner = { text: 'CHEFE: MESTRE DAS LUZES', t: 160 };
       G.shake = 10;
@@ -1066,7 +1066,7 @@
   const bossBox = (b) => (b.type === 'ptero'
     ? { x0: b.x - 88, x1: b.x + 88, y0: b.y - 48, y1: b.y + 44 }
     : b.type === 'lights'
-      ? { x0: b.x - 64, x1: b.x + 64, y0: b.y - 104, y1: b.y + 100 }
+      ? { x0: b.x - 72, x1: b.x + 72, y0: b.y - 136, y1: b.y + 116 }
       : { x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
   const inBoss = (b, x, y, pad = 0) => { const q = bossBox(b); return x >= q.x0 - pad && x <= q.x1 + pad && y >= q.y0 - pad && y <= q.y1 + pad; };
 
@@ -1084,7 +1084,7 @@
     if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; if (b.rays) b.rays = []; bossMusic.stop(); sfx(b.type === 'ptero' ? 'screech' : b.type === 'lights' ? 'portal' : 'roar'); G.shake = 30; return true; }
     // Rex: a cada 10% perdidos chama monstros; aos 66% e 33% salta com os propulsores
     while (b.summons.length && b.hp <= b.max * b.summons[0]) { b.summons.shift(); rexSummon(b); }
-    if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); if (b.type === 'lights') startTele(b); else startJump(b); }
+    if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); if (b.type === 'lights') startSpecial(b, b.hp <= b.max * 0.33); else startJump(b); }
     return true;
   }
 
@@ -1429,17 +1429,18 @@
   }
 
   // ==================================================================== chefe: Mestre das Luzes (fim do nível 15, 35, 55...)
-  // Um mágico com uma lâmpada no lugar da cabeça. Ao entrar apaga as luzes: a gruta fica toda às
+  // Uma senhora com uma lâmpada no lugar da cabeça, de vestido e saia. Ao entrar apaga as luzes: a gruta fica toda às
   // escuras menos ele, que tem um holofote a apontar-lhe do teto. Do teto carregam lasers (vê-se a
   // carga durante 1 s e depois o disparo a direito para baixo), mas nem a carga nem o raio iluminam
   // o escuro. Padrões: mira em ti, parede de raios com buracos, e varrimento de um lado ao outro.
-  // Aos 66% e 33% o holofote falha, ele desaparece (invencível) e reaparece noutro sítio a varrer.
+  // Aos 66% e 33%: ataque especial. O teto todo enche-se de lasers largos que disparam em xadrez,
+  // 1-0-1-0-1-0-1-0-1 e depois 0-1-0-1-0-1-0-1-0 (duas vezes): tens de saltar de buraco em buraco.
   const LIGHTS_Y = 250; // altura a que flutua
   const CEIL_Y = 60; // de onde saem os lasers do teto
   const RAY_HALF = 26; // meia largura do laser do teto (para acertar no jogador)
   const RAY_FIRE = 18; // passos que o raio fica aceso
-  const LIGHTS_PAL = { o: '#0b0715', b: '#fef9c3', w: '#ffffff', f: '#f59e0b', m: '#94a3b8', d: '#475569', r: '#4338ca', n: '#312e81', g: '#fbbf24', y: '#fde047', k: '#1e1b4b' };
-  // metade esquerda + coluna do meio (o resto é espelhado)
+  const LIGHTS_PAL = { o: '#0b0715', b: '#fef9c3', w: '#ffffff', f: '#f59e0b', m: '#94a3b8', d: '#475569', r: '#be185d', n: '#831843', h: '#f472b6', g: '#fbbf24', y: '#fde047', s: '#f5c9a6', t: '#d69e7a', k: '#1e1b4b' };
+  // metade esquerda + coluna do meio (o resto é espelhado): cabeça de lâmpada, vestido decotado e saia
   const LIGHTS_BODY = [
     '.........oooo',
     '.......oobbbb',
@@ -1447,37 +1448,43 @@
     '.....obwbbbbb',
     '.....obwbbbbb',
     '.....obbbbbbb',
-    '.....obbbffff',
-    '.....obbbfbbb',
-    '......obbfbbb',
+    '.....obbbffbb',
+    '.....obbfbbfb',
+    '......obbffbb',
     '.......obbbbb',
     '........ommmm',
     '........odddd',
     '........ommmm',
-    '.....oooooonn',
-    '....onnnnnngo',
-    '...onnrrrrrgg',
-    '..onrrrrrrrrg',
-    '.onrrorrrrrrr',
-    'onrro.orrrrrr',
-    'yyo...orrkrrr',
-    'yy....orrkkrr',
-    '.....orrrkkrr',
-    '.....orrrrkkr',
-    '....orrrrrkkr',
-    '....orrrrrrkk',
-    '...oggggggggg',
+    '.........osss',
+    '......ooosttt',
+    '....oosssssss',
+    '...ossoosssss',
+    '..oss.orrrrro',
+    '..os.orhhrrrn',
+    '..os.orhrrrrr',
+    '..os.orrrrrrr',
+    '..os.onrrrrrr',
+    '..os..onrrrnr',
+    '.yys...onnnrr',
+    '.yy.....orrrr',
+    '........ogggg',
+    '.......orrrrr',
+    '......orrhrrr',
+    '.....orrhrrrr',
+    '....orrhrrrrr',
+    '...orrhrrrrrr',
+    '..ogggggggggg',
   ];
-  const LIGHTS_HEM = [
-    ['...o.o..o..o.', '....o..o..o..'],
-    ['....o..o..o.o', '...o..o..o..o'],
+  const LIGHTS_LEGS = [ // pernas a baloiçar (2 frames)
+    ['........oso..', '........oso..', '.......okko..'],
+    ['........oso..', '.......oso...', '......okko...'],
   ];
-  const LIGHTS_SPR = LIGHTS_HEM.map((h) => sprite([...LIGHTS_BODY, ...h], LIGHTS_PAL, true));
-  const LIGHTS_WHITE = LIGHTS_HEM.map((h) => sprite([...LIGHTS_BODY, ...h], tintPal(LIGHTS_PAL, 1, '', true), true));
-  const LIGHTS_SCALE = PX * 2; // desenhado ao dobro: 25x28 pixels da arte -> 200x224
+  const LIGHTS_SPR = LIGHTS_LEGS.map((l) => sprite([...LIGHTS_BODY, ...l], LIGHTS_PAL, true));
+  const LIGHTS_WHITE = LIGHTS_LEGS.map((l) => sprite([...LIGHTS_BODY, ...l], tintPal(LIGHTS_PAL, 1, '', true), true));
+  const LIGHTS_SCALE = PX * 2; // desenhado ao dobro: 25x35 pixels da arte -> 200x280
 
-  function addRay(b, x, charge, wait = 0) {
-    b.rays.push({ x: clamp(x, 30, W - 30), wait, t: 0, charge, phase: 'charge' });
+  function addRay(b, x, charge, wait = 0, half = RAY_HALF) {
+    b.rays.push({ x: clamp(x, 30, W - 30), wait, t: 0, charge, phase: 'charge', half });
   }
 
   /** Escolhe o próximo ataque de lasers do teto. */
@@ -1507,13 +1514,23 @@
     b.atkT = busy + (enraged ? rnd(40, 80) : rnd(80, 130)) / (1 + G.mon.speed);
   }
 
-  /** O holofote falha: desaparece e reaparece noutro sítio (invencível pelo meio). */
-  function startTele(b) {
-    b.state = 'tele';
-    b.t = 0;
-    const p = G.player;
-    b.tele = { tx: p.x < W / 2 ? rnd(W * 0.6, W - 220) : rnd(220, W * 0.4) };
-    sfx('portal');
+  // Ataque especial (66% e 33%): o teto todo em xadrez. SLOTS faixas de lasers largos;
+  // disparam as ímpares (1-0-1-0...) e depois as pares (0-1-0-1...), duas vezes.
+  const SLOTS = 9;
+  const SLOT_W = W / SLOTS;
+  function startSpecial(b, enraged) {
+    const gap = enraged ? 46 : 54; // passos entre rajadas: tempo para mudar de buraco
+    const ch = 70; // a primeira carga é mais longa (o teto todo acende-se)
+    const half = SLOT_W / 2 - 14;
+    b.rays = []; // limpa o que estava a carregar
+    for (let v = 0; v < 4; v++) {
+      for (let i = 0; i < SLOTS; i++) if ((i + v) % 2 === 0) addRay(b, (i + 0.5) * SLOT_W, ch, v * gap, half);
+    }
+    b.atkT = ch + 3 * gap + RAY_FIRE + 70;
+    b.special = 90; // aviso no ecrã
+    popText(W / 2, 420, 'O TETO TODO! SALTA DE BURACO EM BURACO!', '#fb7185');
+    sfx('zap2'); sfx('portal');
+    G.shake = Math.max(G.shake, 10);
   }
 
   function updateRays(b) {
@@ -1525,7 +1542,7 @@
       if (r.phase === 'charge') {
         if (r.t >= r.charge) { r.phase = 'fire'; r.t = 0; boom = true; }
       } else {
-        if (r.t <= 10 && !p.dead && Math.abs(p.x - r.x) < RAY_HALF + 12) killPlayer();
+        if (r.t <= 10 && !p.dead && Math.abs(p.x - r.x) < r.half + 12) killPlayer();
         if (r.t >= RAY_FIRE) r.done = true;
       }
     }
@@ -1544,13 +1561,7 @@
       if (b.t > 170) { b.state = 'fight'; b.t = 0; b.y = LIGHTS_Y; }
       return;
     }
-    if (b.state === 'tele') {
-      const T = b.t;
-      if (T === 40) { burst(b.x, b.y, ['#fde047', '#fef9c3'], 20, 4); b.x = b.tele.tx; b.goal = b.x; }
-      if (T === 75) sfx('portal');
-      if (T >= 90) { b.state = 'fight'; b.t = 0; b.tele = null; lightsAttack(b, enraged, 'sweep'); }
-      return;
-    }
+    if (b.special > 0) b.special--;
     // a lutar: flutua de um lado para o outro e lança lasers do teto
     if (Math.abs(b.goal - b.x) < 4 || b.t % 240 === 0) b.goal = rnd(220, W - 220);
     const sp = (enraged ? 2 : 1.2) * (1 + G.mon.speed);
@@ -1560,16 +1571,8 @@
     if (--b.atkT <= 0 && !p.dead) lightsAttack(b, enraged);
   }
 
-  /** Visibilidade do holofote (0 = apagado). A falhar durante o teletransporte. */
-  function spotOn(b) {
-    if (b.state === 'tele') {
-      const T = b.t;
-      if (T < 40) return (T >> 2) & 1 ? 0.25 : 1; // a piscar
-      if (T < 75) return 0;
-      return (T >> 2) & 1 ? 0.3 : 1;
-    }
-    return 1;
-  }
+  /** Visibilidade do holofote: pisca quando lança o ataque especial. */
+  const spotOn = (b) => (b.special > 60 && (b.special >> 2) & 1 ? 0.4 : 1);
 
   function drawLights(b) {
     const on = spotOn(b);
@@ -1654,37 +1657,48 @@
       const gx = snap(r.x);
       if (r.phase === 'charge') {
         const k = r.t / r.charge;
-        const rad = Math.round(1 + k * 3);
-        const blink = k > 0.7 ? (G.tick >> 1) & 1 : (G.tick >> 3) & 1;
-        ctx.fillStyle = blink ? '#f43f5e' : '#fb7185';
+        const fast = k > 0.65;
+        const blink = fast ? (G.tick >> 1) & 1 : (G.tick >> 3) & 1;
+        // barra no teto com a largura do raio, a encher do meio para fora
+        const hw = Math.max(2, Math.round(r.half / PX));
+        const fill = Math.round(hw * k);
+        ctx.fillStyle = '#4c0519';
+        ctx.fillRect((gx - hw) * PX, cy * PX, (2 * hw + 1) * PX, 2 * PX);
+        ctx.fillStyle = blink ? '#ffffff' : '#f43f5e';
+        ctx.fillRect((gx - fill) * PX, cy * PX, (2 * fill + 1) * PX, 2 * PX);
+        // bola a crescer e a pulsar por baixo
+        const rad = Math.round(2 + k * 4 + (fast && blink ? 1 : 0));
+        const by = cy + 2 + rad;
+        ctx.fillStyle = blink ? '#fb7185' : '#f43f5e';
         for (let y = -rad; y <= rad; y++) {
           const w = Math.round(Math.sqrt(rad * rad - y * y));
-          ctx.fillRect((gx - w) * PX, (cy + y) * PX, (2 * w + 1) * PX, PX);
+          ctx.fillRect((gx - w) * PX, (by + y) * PX, (2 * w + 1) * PX, PX);
         }
         ctx.fillStyle = '#ffffff';
-        dot(gx, cy);
+        const core = Math.max(1, rad >> 1);
+        ctx.fillRect((gx - core + 1) * PX, (by - core + 1) * PX, (2 * core - 1) * PX, (2 * core - 1) * PX);
+        // pingos a cair da bola (mostra para onde vai o raio)
+        ctx.fillStyle = blink ? '#fecdd3' : '#f43f5e';
+        for (let i = 0; i < 3; i++) dot(gx, by + rad + 2 + i * 3 + ((G.tick >> 1) % 3));
         // faíscas a ser sugadas para a carga
-        if (k > 0.3) {
-          ctx.fillStyle = '#fecdd3';
-          for (let i = 0; i < 3; i++) {
-            const a = (G.tick * 0.3 + i * 2.1 + r.x) % (Math.PI * 2);
-            const d = rad + 2 + ((G.tick + i * 5) % 6);
-            dot(gx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d));
-          }
+        ctx.fillStyle = '#fecdd3';
+        for (let i = 0; i < 4; i++) {
+          const a = (G.tick * 0.3 + i * 1.6 + r.x) % (Math.PI * 2);
+          const d = rad + 2 + ((G.tick + i * 5) % 7);
+          dot(gx + Math.round(Math.cos(a) * d), by + Math.round(Math.sin(a) * d));
         }
-        // emissor (pequeno bico no teto)
-        ctx.fillStyle = '#334155';
-        for (let i = -2; i <= 2; i++) dot(gx + i, cy - rad - 1);
       } else {
         const k = 1 - r.t / RAY_FIRE;
-        for (const [size, col] of [[k > 0.3 ? 11 : 5, '#f43f5e'], [k > 0.3 ? 5 : 2, '#ffffff']]) {
+        const wide = Math.max(11, Math.round((2 * r.half) / PX));
+        for (const [size, col] of [[k > 0.3 ? wide : wide >> 1, '#f43f5e'], [k > 0.3 ? Math.round(wide * 0.45) : 2, '#ffffff']]) {
           ctx.fillStyle = col;
           const o = size >> 1;
           ctx.fillRect((gx - o) * PX, cy * PX, size * PX, (floor - cy) * PX);
         }
         // salpicos onde bate no chão
         ctx.fillStyle = (G.tick & 2) ? '#fde047' : '#ffffff';
-        for (let i = 1; i < 5; i++) { dot(gx - 3 - i, floor - (i & 1)); dot(gx + 3 + i, floor - ((i + 1) & 1)); }
+        const sw = Math.round(wide / 2);
+        for (let i = 1; i < 5; i++) { dot(gx - sw - i, floor - (i & 1)); dot(gx + sw + i, floor - ((i + 1) & 1)); }
       }
     }
   }
@@ -3819,8 +3833,8 @@
         drawLights(b); // o holofote mostra-o por inteiro
         G.shots.forEach(drawShot); // os teus tiros veem-se, mas não iluminam
         G.beams.forEach(drawBeam);
-        if (!p.dead && !(p.inv > 0 && (G.tick >> 2) % 2)) { // tu: só uma silhueta muito fraca
-          ctx.globalAlpha = 0.3 * b.dark;
+        if (!p.dead && !(p.inv > 0 && (G.tick >> 2) % 2)) { // tu: só uma silhueta muito fraca (10%)
+          ctx.globalAlpha = 0.1 * b.dark;
           drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready: true, off: G.offWeapon });
           ctx.globalAlpha = 1;
         }
@@ -3866,7 +3880,7 @@
     ctx.fillStyle = C[3];
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, PX);
     if (lights) {
-      ctx.fillStyle = '#fde047'; // marcas do holofote a falhar (66% e 33%)
+      ctx.fillStyle = '#fde047'; // marcas do ataque especial (66% e 33%)
       for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
     } else if (!ptero) {
       ctx.fillStyle = '#7f1d1d'; // marcas dos reforços (a cada 10%)
@@ -3874,7 +3888,7 @@
       ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
       for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
     }
-    if (b.state === 'jump' || b.state === 'enter' || b.state === 'tele') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
+    if (b.state === 'jump' || b.state === 'enter') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
     else text(`${Math.ceil(b.hp)}/${b.max}`, bx + bw, by - 20, 2, '#bbf7d0', 'right');
   }
 
@@ -3910,15 +3924,7 @@
     ctx.fillStyle = '#67e8f9';
     ctx.fillRect(0, 48, Math.round((W * k) / PX) * PX, PX);
     if (!G.boss) text(`${Math.min(G.levelKills, q)}/${q}`, W / 2, 58, 2, '#67e8f9', 'center');
-    // modificadores que já temos
-    const x0 = touchOn ? 72 : 24;
-    let x = x0;
-    let y = 58;
-    for (const [label, col] of modTags()) { // à esquerda do contador; passa para a linha de baixo
-      const w = textCanvas(label, col).textW * 2;
-      if (x + w > W / 2 - 60 && x > x0) { x = x0; y += 20; }
-      x += text(label, x, y, 2, col) + 14;
-    }
+    // os modificadores que já temos só aparecem na pausa
     if (G.player.shield === false && modN('shield')) text('ESCUDO A CARREGAR', W - (touchOn ? 112 : 36), 58, 2, '#475569', 'right');
   }
 

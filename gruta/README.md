@@ -72,17 +72,18 @@ Um pterodáctilo gigante que marcha pelo céu como uma frota de naves.
 
 ### Mestre das Luzes
 
-Um mágico com uma lâmpada no lugar da cabeça.
+Uma senhora com uma lâmpada no lugar da cabeça, de vestido decotado e saia.
 
 - 800 de vida (1600 no nível 35, ...), com barra de vida em baixo e marcas nos 66% e 33%.
 - Desce com as luzes acesas e depois **apaga-as**: a gruta fica toda às escuras, menos ele, que tem um holofote
-  a apontar-lhe do teto. Tu ficas só uma silhueta muito fraca; os teus tiros veem-se, mas não iluminam nada.
-- Do teto carregam **lasers**: vê-se a carga (uma bola vermelha a crescer no teto) durante 1 s e depois o raio
+  a apontar-lhe do teto. Tu ficas só uma silhueta muito fraca (10%); os teus tiros veem-se, mas não iluminam nada.
+- Do teto carregam **lasers**: vê-se a carga (uma barra no teto a encher e uma bola vermelha a crescer e a piscar, com pingos a cair) durante 1 s e depois o raio
   dispara a direito até ao chão. Nem a carga nem o raio iluminam o escuro.
 - Ataques: um laser em cima de ti mais uns ao calhas; uma **parede** de lasers com buracos para te meteres; e um
   **varrimento** que começa no lado mais longe de ti e vem na tua direção (foge para onde os raios já dispararam).
   Com menos vida há mais lasers e, abaixo de 33%, carregam mais depressa.
-- Aos **66%** e **33%** o holofote falha, ele desaparece (**invencível**) e reaparece noutro sítio a varrer.
+- Aos **66%** e **33%**, ataque especial: o **teto todo** enche-se de lasers largos (9 faixas) que disparam em xadrez,
+  `1-0-1-0-1-0-1-0-1`, depois `0-1-0-1-0-1-0-1-0`, e outra vez as duas. Mete-te num buraco e salta para o lado a cada rajada.
 - Ao morrer as luzes voltam: +8 000 pontos (×2 no nível 35, ...).
 
 ### Rex Laser
@@ -125,7 +126,7 @@ ao calhas, e cada reroll é pior do que o anterior (o 1.º vale 1, o 2.º vale 2
 | Vida | +10×k % de chance de cada monstro nascer com +1 de vida |
 | Dano | Cada golpe tira mais 1 vida |
 
-Os reforços ficam no topo do ecrã a vermelho.
+Os reforços aparecem na pausa, junto com os modificadores.
 
 ## Modificadores
 
@@ -143,6 +144,8 @@ Pequenos (acumulam):
 | Escudo de Faíscas | Aguenta 1 golpe; recarrega em 30 s (mais rápido com mais) e no início de cada nível |
 | Gelo Eterno | Monstros 8% mais lentos |
 | Dano | +10% de dano por carta (máx. 5): monstros com mais vida e chefes caem mais depressa |
+
+Os modificadores que já tens aparecem na **pausa** (não ficam no topo do ecrã durante o jogo).
 
 Grandes (nível 5, 10, 15...; cada um só uma vez):
 
