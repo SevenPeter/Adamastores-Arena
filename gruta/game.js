@@ -12,7 +12,7 @@
   'use strict';
 
   // ==================================================================== constantes
-  const VERSION = '0.16'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.17'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -53,9 +53,9 @@
   // cool = passos entre disparos (60 passos = 1 s); len = comprimento da arma em pixels da arte
   const WEAPONS = {
     blaster: { name: 'Pistola de Raios', desc: 'Normal: um tiro rápido de cada vez', cool: 13, len: 5 },
-    shotgun: { name: 'Caçadeira', desc: '5 balas em arco, mas dispara mais devagar', cool: 36, len: 7 },
+    shotgun: { name: 'Caçadeira', desc: '3 balas em arco, mas dispara mais devagar', cool: 36, len: 7 },
     boomerang: { name: 'Bumerangue', desc: 'Voa muito rápido até ao fim da gruta, atravessa monstros e volta à mão', cool: 30, len: 2, max: 2 },
-    laser: { name: 'Laser da Justiça', desc: 'Raios a direito e na diagonal que atravessam tudo até ao fim da gruta', cool: 34, len: 5 },
+    laser: { name: 'Laser da Justiça', desc: 'Um raio que atravessa tudo até ao fim da gruta', cool: 34, len: 5 },
     missile: { name: 'Mísseis Teleguiados', desc: 'Lentos, mas vão atrás do monstro mais perto', cool: 24, len: 6 },
   };
   const weaponOf = (hero) => WEAPONS[hero.weapon];
@@ -104,7 +104,8 @@
   // Pequenos: um a escolher entre 3 sempre que se limpa um nível (acumulam até "max").
   const MODS = {
     speed: { name: 'Tiros Rápidos', desc: ['+20% velocidade dos', 'projéteis', '(não muda o laser)'], max: 6, color: '#67e8f9' },
-    multi: { name: '+1 Projétil', desc: ['mais um tiro em leque', 'cada extra abre +10°'], max: 8, color: '#fde047' },
+    multi: { name: '+1 Projétil', desc: ['mais um tiro em leque', 'cada extra abre +10°', '(só 1 vez a cada 3 níveis)'], max: 8, color: '#fde047' },
+    dmg: { name: 'Dano', desc: ['+10% de dano', 'em cada tiro'], max: 5, color: '#ef4444' },
     regen: { name: 'Regeneração', desc: ['+1 vida a cada', '100 mortes', '(mais: menos mortes)'], max: 4, color: '#4ade80' },
     rate: { name: 'Gatilho Leve', desc: ['disparas 15%', 'mais depressa'], max: 5, color: '#f472b6' },
     bounce: { name: 'Ricochete', desc: ['os tiros fazem', 'ricochete +1 vez no', 'teto e nas paredes'], max: 3, color: '#fb923c' },
@@ -120,7 +121,7 @@
     explode: { tag: 'EXPLOSIVA', name: 'Munição Explosiva', desc: ['monstro morto a tiro', 'explode do tamanho', 'dele'], color: '#f97316' },
     turret: { tag: 'TORRETA', name: 'Torreta', desc: ['uma torreta no chão', 'dispara de vez em', 'quando a um monstro'], color: '#a3e635' },
     fountain: { tag: 'FONTE', name: 'Fonte da Juventude', desc: ['aparece às vezes:', '+1 vida e 5 s', 'invencível'], color: '#38bdf8' },
-    mirror: { tag: 'GÉMEO', name: 'Gémeo Espelho', desc: ['um gémeo fantasma do', 'outro lado da gruta', 'dispara contigo'], color: '#e879f9' },
+    rambo: { tag: 'RAMBO', name: 'Rambo!', desc: ['podes disparar', 'enquanto andas'], color: '#84cc16' },
     orbit: { tag: 'ÓRBITAS', name: 'Órbitas', desc: ['3 esferas à tua volta', 'desfazem raios e', 'magoam monstros'], color: '#2dd4bf' },
   };
   const modN = (k) => (G.mods && G.mods[k]) || 0;
@@ -128,6 +129,8 @@
   const projSpeed = () => 1 + 0.2 * modN('speed');
   const shotPad = () => 8 * modN('fat');
   const coolMul = () => Math.pow(0.85, modN('rate'));
+  const dmgMul = () => 1 + 0.1 * modN('dmg');
+  const MULTI_EVERY = 3; // o +1 Projétil só aparece nas cartas uma vez a cada 3 níveis
   const monsterMul = () => G.speedMul * (1 + ((G.mon && G.mon.speed) || 0)) * Math.pow(0.92, modN('frost'));
   const regenEvery = () => Math.ceil(100 / modN('regen'));
   const shieldEvery = () => Math.round((30 * 60) / modN('shield'));
@@ -515,6 +518,7 @@
       regenKills: 0,
       mods: {},
       bigs: {},
+      multiSeen: undefined,
       offWeapon: null,
       pick: null,
       clearT: 0,
@@ -834,11 +838,15 @@
   // Aos 66% e 33% de vida liga os propulsores, voa (invencível) e aterra onde estás: foge para o lado!
   // Extras: entrada com rugido, sombra no chão onde vai aterrar, onda de choque e 2 rastejantes
   // a cada aterragem, fúria abaixo de 33% (laser mais frequente e a varrer), recompensa grande.
-  const BOSS_EVERY = 5; // um chefe no fim de cada nível 5, 10, 15...: Ptero Rainha nos ímpares, Rex Laser nos pares
+  // Um chefe no fim de cada nível 5, 10, 15...: Rex Laser nos 10, 20, 30...; nos outros alternam
+  // a Ptero Rainha (5, 25, 45...) e o Mestre das Luzes (15, 35, 55...).
+  const BOSS_EVERY = 5;
   const REX_EVERY = 10;
   const BOSS_HP = 1000; // Rex Laser (×2 no nível 20, ...)
-  const PTERO_HP = 500; // Ptero Rainha (×2 no nível 15, ...)
-  const bossType = (L) => (L % REX_EVERY === 0 ? 'rex' : 'ptero');
+  const PTERO_HP = 500; // Ptero Rainha (×2 no nível 25, ...)
+  const LIGHTS_HP = 800; // Mestre das Luzes (×2 no nível 35, ...)
+  const bossType = (L) => (L % REX_EVERY === 0 ? 'rex' : L % 20 === 15 ? 'lights' : 'ptero');
+  const BOSS_NAMES = { ptero: 'PTERO RAINHA', rex: 'REX LASER', lights: 'MESTRE DAS LUZES' };
   const REX_PAL = { o: '#052e16', g: '#22c55e', b: '#bbf7d0', s: '#a3e635', w: '#f8fafc', k: '#0b0f0a', e: '#ef4444', c: '#e2e8f0', m: '#94a3b8', d: '#475569', l: '#f43f5e' };
   const REX_ROWS = [
     [
@@ -993,7 +1001,7 @@
   const rexLens = (b) => ({ x: b.x + b.dir * (53 - REX_W / 2) * PX, y: b.y - (REX_H / 2 - 2.5) * PX + REX_CY - GROUND });
 
   /** Multiplicador do chefe: 1 na primeira vez, 2 na segunda, ... */
-  const bossMul = (type, L) => Math.max(1, Math.round((type === 'rex' ? L : L + 5) / REX_EVERY));
+  const bossMul = (type, L) => Math.max(1, Math.round(type === 'rex' ? L / REX_EVERY : type === 'ptero' ? (L + 15) / 20 : (L + 5) / 20));
 
   function startBoss(type = bossType(G.level)) {
     for (const f of G.flyers) killFlyer(f, true);
@@ -1013,6 +1021,17 @@
       G.banner = { text: 'CHEFE: PTERO RAINHA', t: 160 };
       G.shake = 14;
       sfx('screech'); sfx('screech2');
+    } else if (type === 'lights') {
+      const hp = LIGHTS_HP * mul;
+      G.boss = {
+        type, mul, x: W / 2, y: -140, dir: 1, goal: W / 2,
+        hp, max: hp, shown: 0, state: 'enter', t: 0, walk: 0, hitT: 0,
+        dark: 0, rays: [], atkT: 150, tele: null, laser: null,
+        jumps: [0.66, 0.33], summons: [], // aos 66% e 33% apaga o holofote e reaparece noutro sítio
+      };
+      G.banner = { text: 'CHEFE: MESTRE DAS LUZES', t: 160 };
+      G.shake = 10;
+      sfx('zap2'); sfx('portal');
     } else {
       const fromRight = G.player.x < W / 2;
       const hp = BOSS_HP * mul;
@@ -1043,10 +1062,12 @@
 
   const bossInvulnerable = (b) => b.state !== 'fight' || b.hp <= 0;
   /** Centro do corpo (para mísseis, torreta, laser e explosões de morte). */
-  const bossCenter = (b) => (b.type === 'ptero' ? { x: b.x, y: b.y } : { x: b.x, y: b.y - 90 });
+  const bossCenter = (b) => (b.type === 'rex' ? { x: b.x, y: b.y - 90 } : { x: b.x, y: b.y });
   const bossBox = (b) => (b.type === 'ptero'
     ? { x0: b.x - 88, x1: b.x + 88, y0: b.y - 48, y1: b.y + 44 }
-    : { x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
+    : b.type === 'lights'
+      ? { x0: b.x - 64, x1: b.x + 64, y0: b.y - 104, y1: b.y + 100 }
+      : { x0: b.x - 100, x1: b.x + 100, y0: b.y - 176, y1: b.y - 4 });
   const inBoss = (b, x, y, pad = 0) => { const q = bossBox(b); return x >= q.x0 - pad && x <= q.x1 + pad && y >= q.y0 - pad && y <= q.y1 + pad; };
 
   /** Um golpe no chefe. Devolve true se o tiro "gastou" (acertou no corpo). */
@@ -1057,13 +1078,13 @@
       if (G.tick % 3 === 0) { burst(x, y, ['#93c5fd', '#ffffff'], 4, 3); sfx('clink'); }
       return true;
     }
-    b.hp = Math.max(0, b.hp - dmg);
+    b.hp = Math.max(0, b.hp - dmg * dmgMul());
     b.hitT = 4;
     if (G.tick % 2 === 0) burst(x, y, ['#a3e635', '#ffffff', '#22c55e'], 4, 3);
-    if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; bossMusic.stop(); sfx(b.type === 'ptero' ? 'screech' : 'roar'); G.shake = 30; return true; }
+    if (b.hp <= 0) { b.state = 'dying'; b.t = 0; b.laser = null; if (b.rays) b.rays = []; bossMusic.stop(); sfx(b.type === 'ptero' ? 'screech' : b.type === 'lights' ? 'portal' : 'roar'); G.shake = 30; return true; }
     // Rex: a cada 10% perdidos chama monstros; aos 66% e 33% salta com os propulsores
     while (b.summons.length && b.hp <= b.max * b.summons[0]) { b.summons.shift(); rexSummon(b); }
-    if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); startJump(b); }
+    if (b.jumps.length && b.hp <= b.max * b.jumps[0]) { b.jumps.shift(); if (b.type === 'lights') startTele(b); else startJump(b); }
     return true;
   }
 
@@ -1085,8 +1106,10 @@
   function bossDying(b) {
     const c = bossCenter(b);
     const ptero = b.type === 'ptero';
+    const lights = b.type === 'lights';
     if (ptero) { b.y += 0.6; b.x += Math.sin(b.t * 0.3) * 2; } // cai a rodopiar
-    const cols = ptero ? ['#f97316', '#fde047', '#ffffff', '#a78bfa'] : ['#f97316', '#fde047', '#ffffff', '#22c55e'];
+    if (lights) b.dark = Math.max(0, b.dark - 0.02); // as luzes voltam
+    const cols = ptero ? ['#f97316', '#fde047', '#ffffff', '#a78bfa'] : lights ? ['#fde047', '#fef9c3', '#ffffff', '#6366f1'] : ['#f97316', '#fde047', '#ffffff', '#22c55e'];
     if (b.t % 6 === 0) {
       const ex = c.x + rnd(-90, 90);
       const ey = c.y + rnd(-80, 80) * (ptero ? 0.5 : 1);
@@ -1096,12 +1119,12 @@
       G.shake = Math.max(G.shake, 10);
     }
     if (b.t === 130) {
-      burst(c.x, c.y, ptero ? ['#a78bfa', '#f97316', '#fde047', '#ffffff'] : ['#22c55e', '#a3e635', '#fde047', '#ffffff'], 90, 12);
+      burst(c.x, c.y, ptero ? ['#a78bfa', '#f97316', '#fde047', '#ffffff'] : lights ? ['#fde047', '#6366f1', '#fef9c3', '#ffffff'] : ['#22c55e', '#a3e635', '#fde047', '#ffffff'], 90, 12);
       flashAt(c.x, c.y, '#ffffff', 600, 20);
       G.flash = 14;
       G.shake = 40;
       rumble(1, 700);
-      addScore((ptero ? 6000 : 10000) * b.mul, c.x, c.y - 110);
+      addScore((ptero ? 6000 : lights ? 8000 : 10000) * b.mul, c.x, c.y - 110);
       gainLife('CHEFE DERROTADO! +1 VIDA');
       G.boss = null;
       G.bossDone = true;
@@ -1321,6 +1344,7 @@
 
     if (b.state === 'dying') { bossDying(b); return; }
     if (b.type === 'ptero') { updatePtero(b, enraged); return; }
+    if (b.type === 'lights') { updateLights(b, enraged); return; }
     if (b.state === 'enter') {
       const dx = b.goal - b.x;
       b.x += Math.sign(dx) * Math.min(Math.abs(dx), 3);
@@ -1404,8 +1428,270 @@
     if (!p.dead && p.inv <= 0 && Math.abs(p.x - b.x) < 78) killPlayer();
   }
 
+  // ==================================================================== chefe: Mestre das Luzes (fim do nível 15, 35, 55...)
+  // Um mágico com uma lâmpada no lugar da cabeça. Ao entrar apaga as luzes: a gruta fica toda às
+  // escuras menos ele, que tem um holofote a apontar-lhe do teto. Do teto carregam lasers (vê-se a
+  // carga durante 1 s e depois o disparo a direito para baixo), mas nem a carga nem o raio iluminam
+  // o escuro. Padrões: mira em ti, parede de raios com buracos, e varrimento de um lado ao outro.
+  // Aos 66% e 33% o holofote falha, ele desaparece (invencível) e reaparece noutro sítio a varrer.
+  const LIGHTS_Y = 250; // altura a que flutua
+  const CEIL_Y = 60; // de onde saem os lasers do teto
+  const RAY_HALF = 26; // meia largura do laser do teto (para acertar no jogador)
+  const RAY_FIRE = 18; // passos que o raio fica aceso
+  const LIGHTS_PAL = { o: '#0b0715', b: '#fef9c3', w: '#ffffff', f: '#f59e0b', m: '#94a3b8', d: '#475569', r: '#4338ca', n: '#312e81', g: '#fbbf24', y: '#fde047', k: '#1e1b4b' };
+  // metade esquerda + coluna do meio (o resto é espelhado)
+  const LIGHTS_BODY = [
+    '.........oooo',
+    '.......oobbbb',
+    '......obbbbbb',
+    '.....obwbbbbb',
+    '.....obwbbbbb',
+    '.....obbbbbbb',
+    '.....obbbffff',
+    '.....obbbfbbb',
+    '......obbfbbb',
+    '.......obbbbb',
+    '........ommmm',
+    '........odddd',
+    '........ommmm',
+    '.....oooooonn',
+    '....onnnnnngo',
+    '...onnrrrrrgg',
+    '..onrrrrrrrrg',
+    '.onrrorrrrrrr',
+    'onrro.orrrrrr',
+    'yyo...orrkrrr',
+    'yy....orrkkrr',
+    '.....orrrkkrr',
+    '.....orrrrkkr',
+    '....orrrrrkkr',
+    '....orrrrrrkk',
+    '...oggggggggg',
+  ];
+  const LIGHTS_HEM = [
+    ['...o.o..o..o.', '....o..o..o..'],
+    ['....o..o..o.o', '...o..o..o..o'],
+  ];
+  const LIGHTS_SPR = LIGHTS_HEM.map((h) => sprite([...LIGHTS_BODY, ...h], LIGHTS_PAL, true));
+  const LIGHTS_WHITE = LIGHTS_HEM.map((h) => sprite([...LIGHTS_BODY, ...h], tintPal(LIGHTS_PAL, 1, '', true), true));
+  const LIGHTS_SCALE = PX * 2; // desenhado ao dobro: 25x28 pixels da arte -> 200x224
+
+  function addRay(b, x, charge, wait = 0) {
+    b.rays.push({ x: clamp(x, 30, W - 30), wait, t: 0, charge, phase: 'charge' });
+  }
+
+  /** Escolhe o próximo ataque de lasers do teto. */
+  function lightsAttack(b, enraged, kind) {
+    const p = G.player;
+    const ch = enraged ? 48 : 60; // carga de 1 s (menos quando está furioso)
+    const k = b.hp / b.max;
+    kind ||= k > 0.85 ? 'aim' : pick(k < 0.5 ? ['aim', 'wall', 'sweep', 'sweep'] : ['aim', 'aim', 'wall', 'sweep']);
+    let busy = ch + RAY_FIRE;
+    if (kind === 'aim') { // um em cima de ti e mais uns ao calhas
+      addRay(b, p.x, ch);
+      const extra = k < 0.33 ? 3 : k < 0.66 ? 2 : 1;
+      for (let i = 0; i < extra; i++) addRay(b, rnd(MIN_X, MAX_X), ch);
+    } else if (kind === 'wall') { // parede de raios com buracos para te meteres
+      const gap = enraged ? 160 : 190;
+      const off = rnd(0, gap);
+      for (let x = off; x < W; x += gap) addRay(b, x, ch);
+    } else { // varrimento: começa no lado longe de ti e vem na tua direção
+      const fromLeft = p.x > W / 2;
+      const step = 100;
+      const delay = enraged ? 8 : 11;
+      const n = Math.ceil((MAX_X - MIN_X) / step) + 1;
+      for (let i = 0; i < n; i++) addRay(b, fromLeft ? MIN_X + i * step : MAX_X - i * step, ch, i * delay);
+      busy += n * delay;
+    }
+    sfx('zap2');
+    b.atkT = busy + (enraged ? rnd(40, 80) : rnd(80, 130)) / (1 + G.mon.speed);
+  }
+
+  /** O holofote falha: desaparece e reaparece noutro sítio (invencível pelo meio). */
+  function startTele(b) {
+    b.state = 'tele';
+    b.t = 0;
+    const p = G.player;
+    b.tele = { tx: p.x < W / 2 ? rnd(W * 0.6, W - 220) : rnd(220, W * 0.4) };
+    sfx('portal');
+  }
+
+  function updateRays(b) {
+    const p = G.player;
+    let boom = false;
+    for (const r of b.rays) {
+      if (r.wait > 0) { r.wait--; continue; }
+      r.t++;
+      if (r.phase === 'charge') {
+        if (r.t >= r.charge) { r.phase = 'fire'; r.t = 0; boom = true; }
+      } else {
+        if (r.t <= 10 && !p.dead && Math.abs(p.x - r.x) < RAY_HALF + 12) killPlayer();
+        if (r.t >= RAY_FIRE) r.done = true;
+      }
+    }
+    if (boom) { sfx('laser'); G.shake = Math.max(G.shake, 6); rumble(0.3, 120); }
+    b.rays = b.rays.filter((r) => !r.done);
+  }
+
+  function updateLights(b, enraged) {
+    const p = G.player;
+    b.walk += 0.08;
+    updateRays(b);
+    if (b.state === 'enter') { // desce com as luzes acesas... e depois apaga-as
+      b.y += (LIGHTS_Y - b.y) * 0.04;
+      if (b.t === 130) { sfx('clink'); sfx('popBig'); G.shake = 8; } // CLAC
+      if (b.t > 130) b.dark = Math.min(1, b.dark + 0.05);
+      if (b.t > 170) { b.state = 'fight'; b.t = 0; b.y = LIGHTS_Y; }
+      return;
+    }
+    if (b.state === 'tele') {
+      const T = b.t;
+      if (T === 40) { burst(b.x, b.y, ['#fde047', '#fef9c3'], 20, 4); b.x = b.tele.tx; b.goal = b.x; }
+      if (T === 75) sfx('portal');
+      if (T >= 90) { b.state = 'fight'; b.t = 0; b.tele = null; lightsAttack(b, enraged, 'sweep'); }
+      return;
+    }
+    // a lutar: flutua de um lado para o outro e lança lasers do teto
+    if (Math.abs(b.goal - b.x) < 4 || b.t % 240 === 0) b.goal = rnd(220, W - 220);
+    const sp = (enraged ? 2 : 1.2) * (1 + G.mon.speed);
+    const dx = b.goal - b.x;
+    b.x += Math.sign(dx) * Math.min(Math.abs(dx), sp);
+    b.y = LIGHTS_Y + Math.sin(b.walk) * 10;
+    if (--b.atkT <= 0 && !p.dead) lightsAttack(b, enraged);
+  }
+
+  /** Visibilidade do holofote (0 = apagado). A falhar durante o teletransporte. */
+  function spotOn(b) {
+    if (b.state === 'tele') {
+      const T = b.t;
+      if (T < 40) return (T >> 2) & 1 ? 0.25 : 1; // a piscar
+      if (T < 75) return 0;
+      return (T >> 2) & 1 ? 0.3 : 1;
+    }
+    return 1;
+  }
+
+  function drawLights(b) {
+    const on = spotOn(b);
+    if (on <= 0) return;
+    const fr = Math.floor(b.walk * 1.5) & 1;
+    const white = b.hitT > 0 && (b.hitT & 2);
+    let a = on;
+    if (b.state === 'dying' && (b.t >> 2) & 1) a *= 0.6;
+    if (b.state === 'enter') a *= 0.5 + 0.5 * ((b.t >> 2) & 1);
+    ctx.globalAlpha = a;
+    drawSpr((white ? LIGHTS_WHITE : LIGHTS_SPR)[fr], b.x, b.y, LIGHTS_SCALE);
+    ctx.globalAlpha = 1;
+  }
+
+  // Escuridão desenhada numa grelha pequena (1 px = 1 pixel da arte) para o holofote ficar em pixel art.
+  const darkCv = document.createElement('canvas');
+  const darkG = darkCv.getContext('2d');
+  /** Gruta às escuras menos o holofote que vem do teto até ao Mestre das Luzes. */
+  function drawDarkness(b) {
+    if (!b.dark) return;
+    const top = -100 / PX;
+    const gw = Math.ceil((W + 800) / PX); // inclui as paredes de fora (câmara afastada)
+    const gh = Math.ceil((DEEP + 160) / PX);
+    if (darkCv.width !== gw || darkCv.height !== gh) { darkCv.width = gw; darkCv.height = gh; }
+    const g = darkG;
+    const ox = 400 / PX; // a grelha começa 400 px à esquerda do ecrã
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, gw, gh);
+    g.fillStyle = `rgba(2,2,6,${0.97 * b.dark})`;
+    g.fillRect(0, 0, gw, gh);
+    const on = spotOn(b);
+    if (on > 0) {
+      g.globalCompositeOperation = 'destination-out';
+      const cx = b.x / PX + ox;
+      const cy = b.y / PX - top;
+      const ceil = CEIL_Y / PX - top;
+      // feixe do holofote: do teto até ao chefe, a abrir
+      g.globalAlpha = 0.45 * on;
+      g.beginPath();
+      g.moveTo(cx - 3, ceil); g.lineTo(cx + 3, ceil);
+      g.lineTo(cx + 26, cy); g.lineTo(cx - 26, cy);
+      g.closePath();
+      g.fill();
+      // círculo de luz à volta dele
+      g.globalAlpha = on;
+      const rg = g.createRadialGradient(cx, cy, 10, cx, cy, 36);
+      rg.addColorStop(0, 'rgba(0,0,0,1)');
+      rg.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(cx - 40, cy - 40, 80, 80);
+      g.globalAlpha = 1;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(darkCv, -400, -100, gw * PX, gh * PX);
+    // um véu amarelo muito leve no feixe (é luz, mas só ali)
+    if (on > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.07 * on * b.dark;
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(b.x - 12, CEIL_Y); ctx.lineTo(b.x + 12, CEIL_Y);
+      ctx.lineTo(b.x + 104, b.y); ctx.lineTo(b.x - 104, b.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // o holofote no teto
+      ctx.fillStyle = '#475569';
+      for (let i = -2; i <= 2; i++) dot(snap(b.x) + i, snap(CEIL_Y) - 1);
+      ctx.fillStyle = '#fef9c3';
+      for (let i = -1; i <= 1; i++) dot(snap(b.x) + i, snap(CEIL_Y));
+    }
+  }
+
+  /** Lasers do teto: a carga (bola a crescer no teto) e o raio. Não iluminam nada à volta. */
+  function drawRays(b) {
+    const floor = snap(GROUND);
+    const cy = snap(CEIL_Y);
+    for (const r of b.rays) {
+      if (r.wait > 0) continue;
+      const gx = snap(r.x);
+      if (r.phase === 'charge') {
+        const k = r.t / r.charge;
+        const rad = Math.round(1 + k * 3);
+        const blink = k > 0.7 ? (G.tick >> 1) & 1 : (G.tick >> 3) & 1;
+        ctx.fillStyle = blink ? '#f43f5e' : '#fb7185';
+        for (let y = -rad; y <= rad; y++) {
+          const w = Math.round(Math.sqrt(rad * rad - y * y));
+          ctx.fillRect((gx - w) * PX, (cy + y) * PX, (2 * w + 1) * PX, PX);
+        }
+        ctx.fillStyle = '#ffffff';
+        dot(gx, cy);
+        // faíscas a ser sugadas para a carga
+        if (k > 0.3) {
+          ctx.fillStyle = '#fecdd3';
+          for (let i = 0; i < 3; i++) {
+            const a = (G.tick * 0.3 + i * 2.1 + r.x) % (Math.PI * 2);
+            const d = rad + 2 + ((G.tick + i * 5) % 6);
+            dot(gx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d));
+          }
+        }
+        // emissor (pequeno bico no teto)
+        ctx.fillStyle = '#334155';
+        for (let i = -2; i <= 2; i++) dot(gx + i, cy - rad - 1);
+      } else {
+        const k = 1 - r.t / RAY_FIRE;
+        for (const [size, col] of [[k > 0.3 ? 11 : 5, '#f43f5e'], [k > 0.3 ? 5 : 2, '#ffffff']]) {
+          ctx.fillStyle = col;
+          const o = size >> 1;
+          ctx.fillRect((gx - o) * PX, cy * PX, size * PX, (floor - cy) * PX);
+        }
+        // salpicos onde bate no chão
+        ctx.fillStyle = (G.tick & 2) ? '#fde047' : '#ffffff';
+        for (let i = 1; i < 5; i++) { dot(gx - 3 - i, floor - (i & 1)); dot(gx + 3 + i, floor - ((i + 1) & 1)); }
+      }
+    }
+  }
+
   // ==================================================================== música do chefe
-  // "Ignis" (Akroasis, a banda do Pedro) ao dobro da velocidade e em 8 bits: audio/rex-boss.mp3
+  // "Ignis" (Akroasis, a banda do Pedro) ao dobro da velocidade e em 8 bits, só instrumental: audio/boss-ignis.mp3
+  // (voz tirada com separação de faixas, UVR-MDX-NET-Inst_HQ_3, a partir do original)
   // (feito com ffmpeg: atempo=2, mono, 11 025 Hz, amostras de 8 bits). Se o ficheiro não carregar,
   // toca a música chiptune BOSS_SONG abaixo.
   const bossMusic = (() => {
@@ -1416,7 +1702,7 @@
         if (fallback) { music.play(BOSS_SONG); return; }
         try {
           if (!el) {
-            el = new Audio('audio/rex-boss.mp3');
+            el = new Audio('audio/boss-ignis.mp3');
             el.loop = true;
             el.volume = 0.6;
             el.addEventListener('error', () => { fallback = true; if (G.boss) music.play(BOSS_SONG); });
@@ -1549,14 +1835,13 @@
 
   // ==================================================================== jogador
   /** Ponta da arma (onde nascem os tiros) para a direção dada.
-   *  x/facing permitem usar a mesma conta para o gémeo espelho; len = comprimento da arma. */
+   *  x/facing permitem usar a mesma conta para a segunda arma; len = comprimento da arma. */
   function muzzle(dir, x = G.player.x, facing = G.player.facing, len = weaponOf(HEROES[G.hero]).len) {
     if (dir === 'up') return { x: x + facing * 4 * PX + PX / 2, y: GROUND - (22 + len) * PX, a: -Math.PI / 2 };
     if (dir === 'down') return { x: x + facing * 3 * PX + PX / 2, y: GROUND - (9 - len) * PX, a: Math.PI / 2 }; // depois de aumentar a parada
     const s = dir === 'left' ? -1 : 1;
     return { x: x + s * (7 + len) * PX, y: GROUND - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
   }
-  const mirrorDir = (dir) => (dir === 'left' ? 'right' : dir === 'right' ? 'left' : dir);
   /** Direção da segunda arma (Dupla Arma).
    *  Com 4 direções (depois de aumentar a parada): sempre a oposta.
    *  Com 3 direções (cima, esquerda, direita): uma das outras duas, ao calhas. */
@@ -1567,25 +1852,21 @@
   const boomMax = () => WEAPONS.boomerang.max * (1 + modN('multi'));
 
   /** Desvios (elevação) de cada projétil de uma arma, antes do leque ser encaixado nos limites. */
-  function weaponOffsets(wk, u0) {
+  const LASER_FAN = 20 * DEG; // os raios do laser ficam mais afastados do que os tiros (cobrem a gruta toda)
+  function weaponOffsets(wk) {
     const n = 1 + modN('multi');
-    if (wk === 'shotgun') { // 5 balas em ±24°; cada extra é mais uma bala e +5° de cada lado
-      const half = 24 * DEG + (n - 1) * 5 * DEG;
-      const k = 4 + n;
+    if (wk === 'shotgun') { // 3 balas em ±20°; cada extra é mais uma bala e +5° de cada lado
+      const half = 20 * DEG + (n - 1) * 5 * DEG;
+      const k = 2 + n;
       return fanOffsets(k, (2 * half) / (k - 1));
     }
-    const fan = fanOffsets(n);
-    if (wk === 'laser') { // o raio a direito vira leque; as diagonais ficam
-      if (Math.abs(u0) < 1e-3) return [...fan, -45 * DEG, 45 * DEG]; // para cima: leque de 3
-      const toUp = -Math.sign(u0) * 45 * DEG; // de lado: a direito e na diagonal para cima
-      return [...fan, toUp];
-    }
-    return fan;
+    if (wk === 'laser') return fanOffsets(n, LASER_FAN); // 1 raio; cada +1 Projétil é mais um raio no leque
+    return fanOffsets(n);
   }
 
   /**
    * Dispara a arma wk a partir de m (ponta da arma: x, y, a).
-   * owner: 'main' (jogador), 'off' (segunda arma), 'twin' (gémeo espelho), 'turret'.
+   * owner: 'main' (jogador), 'off' (segunda arma), 'turret'.
    */
   function emit(wk, m, owner, color) {
     const p = G.player;
@@ -1596,17 +1877,16 @@
     let angles;
     let ox = m.x;
     let oy = m.y;
-    const offs = weaponOffsets(wk, u0);
+    const offs = weaponOffsets(wk);
     if (hasBig('chaos')) { // o dobro dos projéteis, cada um para um lado ao calhas, a sair do centro
       angles = [];
       for (let i = 0; i < offs.length * 2; i++) angles.push(randomAim());
       // pelo menos um tiro sai sempre a direito na horizontal, para onde se está a olhar
       // (se se disparou para um lado é esse; senão é para onde a personagem está virada)
       const cx0 = Math.cos(m.a);
-      const look = Math.abs(cx0) > 0.5 ? Math.sign(cx0) : owner === 'twin' ? -p.facing : p.facing;
+      const look = Math.abs(cx0) > 0.5 ? Math.sign(cx0) : p.facing;
       angles[0] = look > 0 ? 0 : Math.PI;
-      const cx = owner === 'twin' ? W - p.x : p.x;
-      ox = cx;
+      ox = p.x;
       oy = GROUND - 15 * PX;
     } else angles = fitAim(offs.map((o) => u0 + o));
     const base = { owner, color, pad, pierce, hit: null, bounce: modN('bounce') };
@@ -1659,11 +1939,6 @@
     const m = muzzle(dir);
     const flash = emit(hero.weapon, m, 'main', hero.color);
     flashAt(m.x, m.y, hero.color, flash, 9);
-    if (hasBig('mirror')) { // o gémeo do outro lado faz o mesmo, ao espelho
-      const tm = muzzle(mirrorDir(dir), W - p.x, -p.facing);
-      if (hero.weapon !== 'boomerang' || boomsOut('twin') < boomMax()) emit(hero.weapon, tm, 'twin', '#e879f9');
-      flashAt(tm.x, tm.y, '#e879f9', flash * 0.7, 8);
-    }
   }
 
   /** Segunda arma (Dupla Arma): dispara para o lado oposto, com o seu próprio ritmo. */
@@ -1728,6 +2003,7 @@
     G.gophers = [];
     G.gopherT = 240;
     if (G.boss && G.boss.laser) { G.boss.laser = null; G.boss.laserT = 120; }
+    if (G.boss && G.boss.rays) { G.boss.rays = []; G.boss.atkT = 120; }
     const safeX = G.boss ? (G.boss.x < W / 2 ? W - 200 : 200) : W / 2; // longe do chefe
     Object.assign(p, { x: safeX, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0 });
   }
@@ -1774,7 +2050,7 @@
    */
   function damage(e, src = 'shot', dmg = 1) {
     if (e.dead) return false;
-    e.hp -= dmg;
+    e.hp = Math.round((e.hp - dmg * dmgMul()) * 1000) / 1000; // Dano: +10% por carta (a vida pode ficar com décimas)
     if (e.hp > 0) {
       e.hitT = 8;
       const y = enemyY(e);
@@ -1837,9 +2113,8 @@
     return best;
   }
 
-  /** Onde o bumerangue volta: mão do jogador, ou do gémeo. */
+  /** Onde o bumerangue volta: mão do jogador. */
   function boomHome(sh, p) {
-    if (sh.owner === 'twin') return { x: W - p.x - p.facing * 6 * PX, y: GROUND - 13 * PX };
     return { x: p.x + p.facing * 6 * PX, y: GROUND - 13 * PX };
   }
 
@@ -1957,7 +2232,7 @@
     const zap = (e) => { bm.hit.add(e); damage(e); };
     if (G.boss && G.boss.hp > 0 && !bm.hit.has(G.boss)) { // o laser atravessa o chefe (1 golpe por raio)
       const c = bossCenter(G.boss);
-      if (inBeam(c.x, c.y, 100, (G.boss.type === 'ptero' ? 48 : 95) + pad)) { bm.hit.add(G.boss); hurtBoss(2, c.x, c.y); }
+      if (inBeam(c.x, c.y, 100, ({ ptero: 48, lights: 64 }[G.boss.type] || 95) + pad)) { bm.hit.add(G.boss); hurtBoss(2, c.x, c.y); }
     }
     for (const f of G.flyers) if (!f.dead && !bm.hit.has(f) && inBeam(f.x, f.y, f.r, f.r * 0.7 + BEAM_HALF + pad)) zap(f);
     if (Math.abs(uy) < 0.9) for (const r of G.runners) if (!r.dead && !bm.hit.has(r) && inBeam(r.x, GROUND - 40, 30, 30 + pad)) zap(r);
@@ -2080,10 +2355,12 @@
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
   function dealCards(big) {
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const smalls = shuffle(Object.keys(MODS).filter((k) => modN(k) < MODS[k].max)).map((k) => ({ k, big: false }));
+    const multiOk = G.multiSeen === undefined || G.level === G.multiSeen || G.level - G.multiSeen >= MULTI_EVERY;
+    const smalls = shuffle(Object.keys(MODS).filter((k) => modN(k) < MODS[k].max && (k !== 'multi' || multiOk))).map((k) => ({ k, big: false }));
     let cards = [];
     if (big) cards = shuffle(Object.keys(BIGS).filter((k) => !hasBig(k))).slice(0, 3).map((k) => ({ k, big: true }));
     cards = cards.concat(smalls).slice(0, 3);
+    if (cards.some((c) => c.k === 'multi')) G.multiSeen = G.level; // o +1 Projétil só volta daqui a 3 níveis
     for (const c of cards) {
       if (c.k === 'dual') { // escolhe já a arma para a carta a mostrar
         const others = HEROES.filter((h, i) => i !== G.hero);
@@ -2225,7 +2502,9 @@
 
     // --- jogador
     if (!p.dead) {
-      const mv = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
+      // a disparar fica-se parado (só o Rambo! dispara a andar)
+      const want = held('up') ? 'up' : held('down') && AIM.allowBelow ? 'down' : held('fl') ? 'left' : held('fr') ? 'right' : null;
+      const mv = want && !hasBig('rambo') ? 0 : (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
       p.vx = mv * 5.4;
       p.x = clamp(p.x + p.vx, MIN_X, MAX_X);
       if (mv) { p.walk += 0.11; if (p.aimT <= 0) p.facing = mv; }
@@ -2236,7 +2515,6 @@
       if (p.star > 0) p.star--;
       if (modN('shield') && !p.shield && --p.shieldT <= 0) { p.shield = true; sfx('catch'); }
       // tocar dispara logo; manter carregado dispara em rajada
-      const want = held('up') ? 'up' : held('down') && AIM.allowBelow ? 'down' : held('fl') ? 'left' : held('fr') ? 'right' : null;
       if (want && p.cool <= 0) fire(want);
       if (want && G.offWeapon && p.cool2 <= 0) fireOff(want);
     } else if (--G.deathT <= 0) {
@@ -2343,18 +2621,23 @@
   const hit = (c, b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h;
 
   // ==================================================================== modo de programador
-  const DEV_BOSSES = ['NENHUM', 'PTERO RAINHA', 'REX LASER'];
+  const DEV_BOSSES = ['NENHUM', 'PTERO RAINHA', 'REX LASER', 'MESTRE DAS LUZES'];
+  const DEV_BOSS_LEVELS = [null, [5, 25], [10, 20, 30], [15, 35]]; // níveis onde cada chefe aparece
   const DEV_ROWS = ['level', 'ante', 'boss', 'play'];
   /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
   function devFix(d) {
     const lo = d.ante ? 5 : 1;
-    d.level = clamp(d.level, lo, 20);
-    if (d.boss === 1) d.level = d.level < 10 ? 5 : 15; // Ptero Rainha: nível 5 ou 15
-    if (d.boss === 2) d.level = d.level < 15 ? 10 : 20; // Rex Laser: nível 10 ou 20
+    d.level = clamp(d.level, lo, 35);
+    const ls = DEV_BOSS_LEVELS[d.boss];
+    if (ls) d.level = ls.reduce((a, L) => (Math.abs(L - d.level) < Math.abs(a - d.level) ? L : a), ls[0]); // o nível do chefe mais perto
   }
   function devStep(d, dir) {
     const r = DEV_ROWS[d.row];
-    if (r === 'level') d.level += d.boss ? dir * 10 : dir;
+    if (r === 'level') {
+      const ls = DEV_BOSS_LEVELS[d.boss];
+      if (ls) d.level = ls[(ls.indexOf(d.level) + ls.length + dir) % ls.length];
+      else d.level += dir;
+    }
     if (r === 'ante') d.ante = d.ante ? 0 : 1;
     if (r === 'boss') d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
     devFix(d);
@@ -2666,7 +2949,7 @@
     const gx = snap(x) - (n - 1);
     const gy = snap(y);
     for (let i = 0; i < n; i++) {
-      ctx.fillStyle = i < e.hp ? '#f8fafc' : '#334155';
+      ctx.fillStyle = i < Math.ceil(e.hp) ? '#f8fafc' : '#334155';
       dot(gx + i * 2, gy);
     }
   }
@@ -2793,14 +3076,14 @@
     ], GOPHER_PAL, true),
   ];
   function drawGopher(g) {
-    const hp = g.hp || 1;
+    const hp = Math.ceil(g.hp || 1);
     const white = g.hitT > 0 && (g.hitT >> 1) % 2 === 0;
     const i = g.phase === 'out' ? 1 : 0;
     drawSpr(hp <= 1 && !white ? GOPHER[i] : flyerSpr('gopher', i, hp, white), g.x, g.y);
   }
 
   function drawFlyer(f, frameT = G.tick) {
-    const hp = f.hp || 1;
+    const hp = Math.ceil(f.hp || 1);
     const white = f.hitT > 0 && (f.hitT >> 1) % 2 === 0;
     const plain = hp <= 1 && !white;
     if (f.kind === 'big') { const i = (frameT >> 3) & 1; drawSpr(plain ? BAT[i] : flyerSpr('big', i, hp, white), f.x, f.y); }
@@ -3272,6 +3555,7 @@
 
   function drawBoss(b) {
     if (b.type === 'ptero') { drawPtero(b); return; }
+    if (b.type === 'lights') { drawLights(b); return; }
     // sombra onde vai aterrar
     if (b.jump) {
       const k = b.jump.phase === 'fly' ? clamp(b.jump.t / 80, 0, 1) : 0;
@@ -3481,7 +3765,7 @@
     for (const r of G.runners) {
       if (r.emerge > 0) ctx.globalAlpha = 1 - r.emerge / 30;
       const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
-      drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(r.hp, white) : RUNNER_PAL);
+      drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL);
       drawPips(r.x, GROUND - 64, r);
       ctx.globalAlpha = 1;
     }
@@ -3495,13 +3779,6 @@
     const p = G.player;
     const hero = HEROES[G.hero];
     const aim = p.aimT > 0 ? p.aim : null;
-    if (hasBig('mirror') && !p.dead) { // gémeo fantasma do outro lado
-      ctx.globalAlpha = 0.5;
-      const twinHero = { ...hero, color: '#e879f9' };
-      const ready = hero.weapon !== 'boomerang' || boomsOut('twin') < boomMax();
-      drawHero(W - p.x, GROUND, twinHero, { facing: -p.facing, walk: p.walk, moving: p.vx !== 0, aim: aim && mirrorDir(aim), ready });
-      ctx.globalAlpha = 1;
-    }
     if (!p.dead && !(p.inv > 0 && p.star <= 0 && (G.tick >> 2) % 2)) {
       const ready = hero.weapon !== 'boomerang' || boomsOut() < boomMax();
       drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready, off: G.offWeapon });
@@ -3534,6 +3811,21 @@
     G.flashes.forEach(drawFlashCore);
     drawBloom();
     ctx.globalAlpha = 1;
+    if (G.boss && G.boss.type === 'lights') { // Mestre das Luzes: tudo às escuras menos ele
+      const b = G.boss;
+      drawDarkness(b);
+      drawRays(b); // os lasers do teto passam por trás dele
+      if (b.dark > 0) {
+        drawLights(b); // o holofote mostra-o por inteiro
+        G.shots.forEach(drawShot); // os teus tiros veem-se, mas não iluminam
+        G.beams.forEach(drawBeam);
+        if (!p.dead && !(p.inv > 0 && (G.tick >> 2) % 2)) { // tu: só uma silhueta muito fraca
+          ctx.globalAlpha = 0.3 * b.dark;
+          drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready: true, off: G.offWeapon });
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
 
     for (const t of G.texts) {
       ctx.globalAlpha = clamp(t.t / 20, 0, 1);
@@ -3561,23 +3853,28 @@
     const bw = W - 480;
     const by = H - 26; // em baixo, para não tapar as etiquetas do topo
     const ptero = b.type === 'ptero';
-    text(`${ptero ? 'PTERO RAINHA' : 'REX LASER'}${b.mul > 1 ? ' ×' + b.mul : ''}`, bx, by - 24, 3, ptero ? '#c4b5fd' : '#a3e635', 'left');
+    const lights = b.type === 'lights';
+    const C = ptero ? ['#c4b5fd', '#2e1065', '#8b5cf6', '#ddd6fe'] : lights ? ['#fde047', '#422006', '#eab308', '#fef9c3'] : ['#a3e635', '#14532d', '#22c55e', '#bbf7d0'];
+    text(`${BOSS_NAMES[b.type]}${b.mul > 1 ? ' ×' + b.mul : ''}`, bx, by - 24, 3, C[0], 'left');
     ctx.fillStyle = '#0b0f0a';
     ctx.fillRect(bx - PX, by - PX, bw + 2 * PX, 5 * PX);
-    ctx.fillStyle = ptero ? '#2e1065' : '#14532d';
+    ctx.fillStyle = C[1];
     ctx.fillRect(bx, by, bw, 3 * PX);
     const k = Math.min(b.hp, b.shown) / b.max;
-    ctx.fillStyle = b.hp <= b.max * 0.33 ? ((G.tick >> 3) & 1 ? '#ef4444' : '#f97316') : ptero ? '#8b5cf6' : '#22c55e';
+    ctx.fillStyle = b.hp <= b.max * 0.33 ? ((G.tick >> 3) & 1 ? '#ef4444' : '#f97316') : C[2];
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, 3 * PX);
-    ctx.fillStyle = ptero ? '#ddd6fe' : '#bbf7d0';
+    ctx.fillStyle = C[3];
     ctx.fillRect(bx, by, Math.round((bw * k) / PX) * PX, PX);
-    if (!ptero) {
+    if (lights) {
+      ctx.fillStyle = '#fde047'; // marcas do holofote a falhar (66% e 33%)
+      for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
+    } else if (!ptero) {
       ctx.fillStyle = '#7f1d1d'; // marcas dos reforços (a cada 10%)
       for (let i = 1; i < 10; i++) ctx.fillRect(bx + Math.round((bw * i) / 10 / PX) * PX, by + 2 * PX, PX, PX);
       ctx.fillStyle = '#fde047'; // marcas dos saltos (66% e 33%)
       for (const m of [0.66, 0.33]) ctx.fillRect(bx + Math.round((bw * m) / PX) * PX, by - PX, PX, 5 * PX);
     }
-    if (b.state === 'jump' || b.state === 'enter') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
+    if (b.state === 'jump' || b.state === 'enter' || b.state === 'tele') text('INVENCÍVEL', bx + bw, by - 20, 2, '#93c5fd', 'right');
     else text(`${Math.ceil(b.hp)}/${b.max}`, bx + bw, by - 20, 2, '#bbf7d0', 'right');
   }
 
@@ -3628,7 +3925,7 @@
   /** Etiquetas curtas dos modificadores (HUD e pausa). */
   function modTags() {
     const out = G.devRun ? [['DEV', '#a3e635']] : [];
-    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', bounce: 'RICOCHETE', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO' };
+    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', bounce: 'RICOCHETE', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO', dmg: 'DANO' };
     for (const k in MODS) if (modN(k)) out.push([`${short[k]}${modN(k) > 1 ? ' ×' + modN(k) : ''}`, MODS[k].color]);
     for (const k in BIGS) if (hasBig(k)) out.push([BIGS[k].tag, BIGS[k].color]);
     if (G.ante) out.push(['PARADA ×1,5', '#f97316']);

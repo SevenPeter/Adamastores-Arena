@@ -12,6 +12,7 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 ## Regras
 
 - Estás no fundo de uma gruta: só andas para a esquerda e para a direita, e disparas para cima ou para os lados.
+  Enquanto disparas ficas parado (só com o modificador grande **Rambo!** é que disparas a andar).
 - Do teto descem voadores, uns mais rápidos, outros mais lentos, com padrões de voo diferentes. Disparam raios
   para baixo, mas nunca te tocam. Se um raio te acertar, morres. (Um tiro para cima também desfaz um raio.)
 - A **Medusa Elétrica** brilha antes de disparar e larga dois raios na diagonal (baixo-esquerda e baixo-direita):
@@ -44,29 +45,45 @@ Cada Adamastor tem a sua arma, com um padrão de ataque diferente:
 | Herói | Arma | Como funciona |
 |---|---|---|
 | Pedro | Pistola de Raios | Normal: um tiro rápido de cada vez |
-| Filipe | Caçadeira | 5 balas em arco, mas dispara mais devagar |
+| Filipe | Caçadeira | 3 balas em arco, mas dispara mais devagar |
 | Fabian | Bumerangue | Voa muito rápido até ao teto (ou à parede), atravessa monstros e volta à mão; dispara mais devagar (máx. 2 no ar) |
-| Pires | Laser da Justiça | Raios instantâneos e largos, a direito e na diagonal (para cima: 3 raios em leque; para o lado: a direito e na diagonal para cima), que matam tudo até ao fim da gruta; recarrega devagar |
+| Pires | Laser da Justiça | Um raio instantâneo e largo que mata tudo até ao fim da gruta; recarrega devagar. Cada +1 Projétil junta mais um raio ao leque (a 20° uns dos outros) |
 | Tiago | Mísseis Teleguiados | Mais lentos, mas vão atrás do monstro mais perto à frente |
 
 Todos os tiros desfazem os raios dos monstros que apanharem pelo caminho.
 
 ## Chefes
 
-Há um chefe no fim de cada nível 5, 10, 15...: a **Ptero Rainha** nos níveis 5, 15, 25... e o **Rex Laser** nos 10, 20, 30...
-Os dois tocam a música do chefe e dão a mesma recompensa: +1 vida e a escolha seguinte é de modificadores grandes.
+Há um chefe no fim de cada nível 5, 10, 15...: a **Ptero Rainha** nos níveis 5, 25, 45..., o **Rex Laser** nos 10, 20, 30...
+e o **Mestre das Luzes** nos 15, 35, 55...
+Todos tocam a música do chefe e dão a mesma recompensa: +1 vida e a escolha seguinte é de modificadores grandes.
 
 ### Ptero Rainha
 
 Um pterodáctilo gigante que marcha pelo céu como uma frota de naves.
 
-- 500 de vida (1000 no nível 15, ...), com barra de vida em baixo.
+- 500 de vida (1000 no nível 25, ...), com barra de vida em baixo.
 - Vai de um lado ao outro e, em cada parede, vira e desce um degrau. Quanto menos vida tem, mais depressa anda.
   Ao chegar ao degrau mais baixo grita e volta a subir para o topo (nunca chega a tocar no jogador).
 - Larga ovos-bomba a direito para baixo. Abaixo de 33% larga 3 de cada vez, em leque.
 - Põe esquadrões de **Ptero-Crias** (1 de vida, 60 pontos): 6 de cada vez (12 abaixo de 50%). Marcham em bloco,
   descem um degrau em cada parede e disparam a direito para baixo. As crias ficam por baixo dela e apanham os tiros.
-- Ao morrer: +6 000 pontos (×2 no nível 15, ...).
+- Ao morrer: +6 000 pontos (×2 no nível 25, ...).
+
+### Mestre das Luzes
+
+Um mágico com uma lâmpada no lugar da cabeça.
+
+- 800 de vida (1600 no nível 35, ...), com barra de vida em baixo e marcas nos 66% e 33%.
+- Desce com as luzes acesas e depois **apaga-as**: a gruta fica toda às escuras, menos ele, que tem um holofote
+  a apontar-lhe do teto. Tu ficas só uma silhueta muito fraca; os teus tiros veem-se, mas não iluminam nada.
+- Do teto carregam **lasers**: vê-se a carga (uma bola vermelha a crescer no teto) durante 1 s e depois o raio
+  dispara a direito até ao chão. Nem a carga nem o raio iluminam o escuro.
+- Ataques: um laser em cima de ti mais uns ao calhas; uma **parede** de lasers com buracos para te meteres; e um
+  **varrimento** que começa no lado mais longe de ti e vem na tua direção (foge para onde os raios já dispararam).
+  Com menos vida há mais lasers e, abaixo de 33%, carregam mais depressa.
+- Aos **66%** e **33%** o holofote falha, ele desaparece (**invencível**) e reaparece noutro sítio a varrer.
+- Ao morrer as luzes voltam: +8 000 pontos (×2 no nível 35, ...).
 
 ### Rex Laser
 
@@ -81,7 +98,7 @@ Um T-Rex com um laser na cabeça.
 - Abaixo de 33% fica furioso: dispara mais vezes e tranca a mira mais depressa.
 - Mísseis e bumerangues tiram 2; o laser tira 2 por raio; o resto tira 1.
 - Ao morrer: +10 000 pontos (×2 no nível 20, ...).
-- Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits (`audio/rex-boss.mp3`). Se o ficheiro não carregar,
+- Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits, só instrumental (sem voz) (`audio/boss-ignis.mp3`). Se o ficheiro não carregar,
   toca uma música chiptune feita no jogo.
 
 ## Aumentar a parada
@@ -117,7 +134,7 @@ Pequenos (acumulam):
 | Modificador | Efeito |
 |---|---|
 | Tiros Rápidos | +20% velocidade dos projéteis (o laser não muda) |
-| +1 Projétil | Mais um tiro em leque. O leque tem 10° por cada projétil extra, com os tiros a 10° uns dos outros: 1 extra = 85° e 95°; 5 extras = 65°, 75°, 85°, 95°, 105°, 115°. Nunca dispara abaixo da horizontal: o leque roda para cima. A caçadeira ganha balas e abre +5° de cada lado; o laser abre o raio do meio. |
+| +1 Projétil | Só aparece nas cartas uma vez a cada 3 níveis. Mais um tiro em leque. O leque tem 10° por cada projétil extra, com os tiros a 10° uns dos outros: 1 extra = 85° e 95°; 5 extras = 65°, 75°, 85°, 95°, 105°, 115°. Nunca dispara abaixo da horizontal: o leque roda para cima. A caçadeira ganha balas e abre +5° de cada lado; o laser ganha mais um raio (a 20°). |
 | Regeneração | +1 vida a cada 100 mortes (2 = a cada 50, 3 = a cada 34...) |
 | Gatilho Leve | Dispara 15% mais depressa |
 | Ricochete | Os tiros fazem ricochete +1 vez no teto e nas paredes (máx. 3) |
@@ -125,6 +142,7 @@ Pequenos (acumulam):
 | Balas Gordas | Tiros maiores, mais fáceis de acertar |
 | Escudo de Faíscas | Aguenta 1 golpe; recarrega em 30 s (mais rápido com mais) e no início de cada nível |
 | Gelo Eterno | Monstros 8% mais lentos |
+| Dano | +10% de dano por carta (máx. 5): monstros com mais vida e chefes caem mais depressa |
 
 Grandes (nível 5, 10, 15...; cada um só uma vez):
 
@@ -135,7 +153,7 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 | Munição Explosiva | Monstro morto a tiro explode com o tamanho dele (sem reação em cadeia) |
 | Torreta | Torreta no chão que, de vez em quando, dispara a direito para o monstro mais perto |
 | Fonte da Juventude | Aparece de vez em quando: +1 vida e 5 s invencível |
-| Gémeo Espelho | Um gémeo fantasma do outro lado da gruta, ao espelho, dispara sempre que tu disparas |
+| Rambo! | Podes disparar enquanto andas |
 | Órbitas | 3 esferas à tua volta desfazem raios e magoam monstros |
 
 No código, `AIM.allowBelow = true` deixa disparar abaixo da horizontal (360°) para quando houver monstros a
@@ -158,9 +176,9 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Nível inicial** de 1 a 20 (com a parada aumentada, mínimo 5).
+- **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
-- **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 15) ou Rex Laser (nível 10 ou 20). O chefe entra logo.
+- **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 25), Rex Laser (nível 10, 20 ou 30) ou Mestre das Luzes (nível 15 ou 35). O chefe entra logo.
 
 Os modificadores são escolhidos ao calhas, um por cada nível anterior (grandes nos níveis certos).
 O recorde não é guardado em modo dev.
