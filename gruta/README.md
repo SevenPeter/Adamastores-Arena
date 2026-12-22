@@ -233,9 +233,34 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
 - Antes do **primeiro** ecrã de modificadores há uma visão estilo Matrix: "RECURSION...", "SELF IMPROVEMENT.",
   "SINGULARITY"... até as palavras taparem o ecrã, e depois "GROW". Enter, A ou um toque salta. No ecrã dos
   modificadores as mesmas palavras aparecem de vez em quando ao fundo. As palavras e os tempos estão em `mind.js`.
-- Depois do 3.º nível aparece "TO BE CONTINUED".
+- Quem chega ao fim do 3.º nível sem arma já só tem respostas que dizem sim: os capítulos seguintes precisam dela.
 
-As ligações entre capítulos (perguntas, respostas, o que vem a seguir) estão no realizador, `G.story`, no topo de `story.js`.
+### Capítulos 4, 5 e 6: outros jogos antigos
+
+Cada capítulo tem 3 níveis e recomeça em gráficos simples até ao néon. Entre níveis escolhes um modificador, e no fim de
+cada capítulo a escolha é de **modificadores grandes**.
+
+| Capítulo | Níveis | O jogo | O que o complica |
+|---|---|---|---|
+| 4. Serpente | 10-12 | Come 15, 22 e 30 inimigos; cada um deixa-te mais comprido. Sais por um lado e entras pelo outro | Guardas que matam ao toque, paredes, a tua própria cauda, e raios a partir do nível 11 (a cauda para-os). Um guarda morto a tiro deixa um núcleo que vale por dois |
+| 5. Labirinto | 13-15 | Apaga todos os pontos da rede | 3 ou 4 guardas atrás de ti. Os 4 nós grandes ligam a arma uns segundos: aí são eles que fogem, e apanha-los a tiro ou à mão |
+| 6. Órbita | 16-18 | Flutuas com inércia e desfazes os destroços, que se partem em dois. Usas a arma do teu Adamastor, em qualquer ângulo | Naves a partir do nível 17. No 18 só conta destruir o **núcleo** |
+
+- Disparar atrasa a serpente e para-te nos outros dois (menos com o **Rambo!**). Todos os modificadores funcionam nos três; na
+  Órbita não há paredes, por isso o Ricochete dá mais alcance aos tiros.
+- Teclado: `WASD` anda, setas disparam, `Espaço` dispara em frente. Comando: os dois analógicos. Telemóvel: os dois joysticks.
+- Depois do último nível aparece "TO BE CONTINUED".
+
+**Afinar ou tirar um capítulo:** a dificuldade está na tabela `LEVELS` no topo de `snake.js`, `maze.js` e `space.js`. Para tirar
+um, apaga a linha dele em `CHAPTERS` (`story.js`) e o `<script>` em `index.html`; os outros, o final e o modo dev acertam-se sozinhos.
+
+### As vozes dos inimigos
+
+Em toda a história, de vez em quando, um inimigo diz uma frase com medo ("Can we stop it?", "It's still growing."). Nunca há menos
+de 30 segundos entre duas. São 100 frases em `voices.js`, em três fases (ainda não percebem, já percebem, já é tarde), sem
+repetir nenhuma até se esgotar a fase.
+
+As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no realizador, `G.story`, no topo de `story.js`.
 
 ## Estrutura do código
 
@@ -245,6 +270,12 @@ game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 mind.js       as palavras da história: a visão que acaba em "GROW" e o fundo dos modificadores
 flat.js       a grelha vista de cima do modo história (capítulo 2) e a rotação para o isométrico
+voices.js     as frases dos inimigos na história
+chapter.js    o que é igual nos capítulos 4 a 6: textos, vidas, morrer, limpar o nível, trocar de gráficos
+arms.js       armas e modificadores para campos vistos de cima (capítulos 4 a 6)
+snake.js      capítulo 4: a serpente
+maze.js       capítulo 5: o labirinto
+space.js      capítulo 6: destroços em órbita e o núcleo
 story.js      o modo história: quem liga os capítulos, as perguntas e o capítulo 1 (raquetes)
 ```
 
@@ -269,7 +300,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha e 7-9 o Crossing. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha, 7-9 o Crossing, 10-12 a serpente, 13-15 o labirinto e 16-18 a órbita. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).

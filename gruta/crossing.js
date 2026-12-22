@@ -900,6 +900,7 @@ window.GRUTA_MODES.crossing = (kit) => {
     help: (touch) => (touch
       ? ['CROSSING: MATA PARA ABRIR O PORTÃO E ATRAVESSA. TODOS USAM A PISTOLA DE RAIOS.', 'TELEMÓVEL: ARRASTA À ESQUERDA PARA ANDAR · À DIREITA PARA DISPARAR']
       : ['CROSSING: MATA PARA ABRIR O PORTÃO E ATRAVESSA. TODOS USAM A PISTOLA DE RAIOS.', 'WASD ANDA, SETAS OU ESPAÇO DISPARAM · COMANDO: ANALÓGICO ANDA, Y/A/X/B OU ANALÓGICO DIREITO DISPARA']),
+    voices: () => S.mons.map((m) => ({ at: () => iso(m.c, m.r, LIFT), ok: () => !m.dead && S.mons.includes(m) && m.c > -0.5 && m.c < COLS - 0.5 })),
     debug: () => S,
   };
 };

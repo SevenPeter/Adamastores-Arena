@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.22'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.23'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -205,6 +205,9 @@
   // dar a velocidade ou, no telemóvel, atrás do dedo.
   const verticalPlay = () => !!mode && mode.vertical && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
   let stickY = 0; // -1 cima .. 1 baixo
+  // Modos livres (mode.free): anda-se e dispara-se em qualquer ângulo; ver vec().
+  const freePlay = () => !!mode && mode.free && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
+  let padVec = { move: null, fire: null };
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
@@ -227,7 +230,7 @@
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   /** Estado do ecrã tátil (preenchido pelos botões HTML). */
-  const touch = { held: new Set(), tapped: new Set(), y: null }; // y = altura do dedo (modos na vertical)
+  const touch = { held: new Set(), tapped: new Set(), y: null, vec: { move: null, fire: null } }; // y = altura do dedo (modos na vertical); vec = joysticks nos modos livres
 
   let cur = {};
   let prev = {};
@@ -237,6 +240,7 @@
   function poll() {
     const s = {};
     stickY = 0;
+    padVec = { move: null, fire: null };
     const tapNow = tapped;
     tapped = new Set();
     for (const a of ACTIONS) s[a] = KEYMAP[a].some((k) => keys[k] || tapNow.has(k));
@@ -255,6 +259,17 @@
         if ([4, 5, 6, 7].some(btn)) s.gf = true;
         if (btn(9)) s.pause = true;
         if (gp.buttons.some((b) => b && b.pressed) || Math.abs(ax) > 0.5) { usingPad = true; ensureAudio(); }
+        continue;
+      }
+      if (freePlay()) {
+        const stick = (kind, x, y) => { const d = Math.hypot(x, y); if (d > 0.35) padVec[kind] = [x / d, y / d]; };
+        stick('move', ax, gp.axes[1] || 0);
+        stick('fire', gp.axes[2] || 0, gp.axes[3] || 0);
+        [12, 15, 13, 14].forEach((b, i) => { if (btn(b)) s[MOVE4[i]] = true; });
+        [3, 1, 0, 2].forEach((b, i) => { if (btn(b)) s[FIRE4[i]] = true; });
+        if ([4, 5, 6, 7].some(btn)) s.gf = true;
+        if (btn(9)) s.pause = true;
+        if (gp.buttons.some((b) => b && b.pressed) || padVec.move || padVec.fire) { usingPad = true; ensureAudio(); }
         continue;
       }
       if (verticalPlay()) {
@@ -286,6 +301,15 @@
   }
   const held = (a) => !!cur[a];
   const pressed = (a) => !!cur[a] && !prev[a];
+  /** Direção livre de 'move' ou 'fire' como [x, y] de comprimento 1, ou null: joystick, analógico ou teclas (8 direções). */
+  function vec(kind) {
+    if (touch.vec[kind] || padVec[kind]) return touch.vec[kind] || padVec[kind];
+    const [u, r, d, l] = (kind === 'move' ? MOVE4 : FIRE4).map(held);
+    const x = r - l;
+    const y = d - u;
+    const n = Math.hypot(x, y);
+    return n ? [x / n, y / n] : null;
+  }
 
   function rumble(strength, ms) {
     for (const gp of lastPads) {
@@ -409,6 +433,7 @@
       const d = Math.hypot(dx, dy);
       if (d > STICK_R) { dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (freePlay()) { touch.vec[kind] = d < STICK_DEAD ? null : [dx / Math.min(d, STICK_R), dy / Math.min(d, STICK_R)]; return; }
       if (gridPlay()) { set(d < STICK_DEAD ? [] : [(kind === 'move' ? MOVE4 : FIRE4)[sector(dx, dy)]]); return; }
       if (kind === 'move') { set(dx < -STICK_DEAD ? ['left'] : dx > STICK_DEAD ? ['right'] : []); return; }
       if (d < STICK_DEAD) { set([]); return; }
@@ -435,13 +460,14 @@
       if (e.pointerId !== id) return;
       id = null;
       touch.y = null;
+      touch.vec[kind] = null;
       set([]);
       knob.style.transform = '';
       base.classList.remove('on');
     };
     zone.addEventListener('pointerup', end);
     zone.addEventListener('pointercancel', end);
-    sticks.push(() => { id = null; touch.y = null; set([]); knob.style.transform = ''; base.classList.remove('on'); });
+    sticks.push(() => { id = null; touch.y = null; touch.vec[kind] = null; set([]); knob.style.transform = ''; base.classList.remove('on'); });
   }
   const sticks = [];
 
@@ -504,8 +530,10 @@
   //   id, name            identificação (o recorde de cada modo fica guardado à parte)
   //   grid                true = anda-se em 4 direções numa grelha isométrica; 'square' = numa grelha vista de cima
   //   noGun               true = neste modo não se dispara
+  //   free                true = anda-se e dispara-se em qualquer ângulo (kit.vec)
   //   vertical            true = só se anda para cima e para baixo (mu/md, analógico ou dedo)
   //   ownHud              true = o modo desenha o ecrã todo (sem barra do topo nem "NÍVEL N")
+  //   voices()            inimigos que podem falar no modo história: [{ at(), ok() }] (ver voices.js)
   //   weapon()            arma da mão principal
   //   enter() / exit()    montar o campo a partir de G.run / arrumar a casa
   //   step() / draw()     um passo de jogo / desenhar a cena (sem HUD nem menus)
@@ -2462,6 +2490,7 @@
   }
 
   function nextLevel() {
+    if (G.story && G.story.advance()) return; // acabou o capítulo
     G.level++;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
     const next = modeForLevel(G.level);
@@ -2518,8 +2547,10 @@
       return;
     }
     if (G.cut) { updateCut(); updateFx(); if (G.shake > 0) G.shake--; return; }
-    if (G.pick) { updatePick(); updateFx(); return; }
-    if (G.ask) { G.ask.step(); updateFx(); } else mode.step();
+    if (G.pick) { updatePick(); updateFx(); } else if (G.ask) { G.ask.step(); updateFx(); } else {
+      mode.step();
+      if (G.story) G.story.tick(mode);
+    }
     const f = G.after;
     G.after = null;
     if (f) f();
@@ -3919,6 +3950,7 @@
   /** Um fotograma de jogo: a cena do modo, e por cima o que é comum (HUD, cartas, pausa). */
   function drawPlay() {
     mode.draw();
+    if (G.story && !G.pick && !G.ask) G.story.voice.draw();
     if (G.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${G.flash / 25})`; ctx.fillRect(0, 0, W, H); }
     if (!mode.ownHud) drawHud();
     if (!mode.ownHud && G.banner && G.banner.t > 0) {
@@ -4227,6 +4259,7 @@
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
     drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, MODES, enterMode, nextLevel, randomCard, later, button, hit, clicks,
+    vec,
     steer: () => ({ stick: stickY, touchY: touch.y }),
   };
   for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }

@@ -348,6 +348,7 @@ window.GRUTA_MODES.flat = (kit) => {
     startAnte() {},
     anteText: '',
     progress: () => ({ k: S.done / def().cross, label: '' }),
+    voices: () => (S.phase === 'play' ? S.mons.map((m) => ({ at: () => proj(m.c, m.r), ok: () => S.phase === 'play' && m.c > -0.5 && m.c < N - 0.5 })) : []),
     debug: () => S,
   };
 };
