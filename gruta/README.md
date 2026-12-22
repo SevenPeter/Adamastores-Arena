@@ -230,6 +230,9 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
 
 - **"WOULD YOU LIKE A WEAPON TO DESTROY YOUR ENEMIES?"** Com sim, é o Crossing mode normal, com modificadores, durante
   3 níveis. Com não, jogas o nível seguinte a fugir, sem portão nem modificador, e voltam a perguntar no fim dele.
+- Antes do **primeiro** ecrã de modificadores há uma visão estilo Matrix: "RECURSION...", "SELF IMPROVEMENT.",
+  "SINGULARITY"... até as palavras taparem o ecrã, e depois "GROW". Enter, A ou um toque salta. No ecrã dos
+  modificadores as mesmas palavras aparecem de vez em quando ao fundo. As palavras e os tempos estão em `mind.js`.
 - Depois do 3.º nível aparece "TO BE CONTINUED".
 
 As ligações entre capítulos (perguntas, respostas, o que vem a seguir) estão no realizador, `G.story`, no topo de `story.js`.
@@ -240,6 +243,7 @@ As ligações entre capítulos (perguntas, respostas, o que vem a seguir) estão
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
+mind.js       as palavras da história: a visão que acaba em "GROW" e o fundo dos modificadores
 flat.js       a grelha vista de cima do modo história (capítulo 2) e a rotação para o isométrico
 story.js      o modo história: quem liga os capítulos, as perguntas e o capítulo 1 (raquetes)
 ```
@@ -265,7 +269,8 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha e 7-9 o Crossing).
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha e 7-9 o Crossing. Começa logo a seguir ao nível
+  anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
 - **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 25), Rex Laser (nível 10, 20 ou 30) ou Mestre das Luzes (nível 15 ou 35). O chefe entra logo.

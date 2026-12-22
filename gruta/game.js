@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.21'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.22'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -2482,6 +2482,7 @@
   function updatePick() {
     const pk = G.pick;
     pk.t++;
+    if (G.story) G.story.motifs.step();
     if (pk.buff && pk.buff.t > 0) pk.buff.t--;
     const n = pk.cards.length;
     const btns = pickButtons(pk);
@@ -2715,6 +2716,10 @@
       });
     }
   }
+  function randomCard(big) {
+    const cards = dealCards(big);
+    if (cards.length) applyCard(pick(cards));
+  }
   /** Começa no nível escolhido com modificadores ao calhas (um por nível já "limpo"). */
   function devStart() {
     const d = G.dev;
@@ -2724,11 +2729,10 @@
     sfx('level');
     newGame(MODE_BTNS[d.mode].id);
     G.devRun = true;
-    if (mode.levels) { mode.startAt(d.level); return; } // história: sem modificadores
+    if (mode.levels) { mode.startAt(d.level); return; } // história: trata ela das escolhas pelo caminho
     const cave = mode.id === 'cave';
     for (let L = 1; L < d.level; L++) {
-      const cards = dealCards((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
-      if (cards.length) applyCard(pick(cards));
+      randomCard((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
     }
     G.level = d.level;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
@@ -4045,51 +4049,48 @@
 
   function drawPick() {
     const pk = G.pick;
-    const a = clamp(pk.t / 12, 0, 1);
-    ctx.fillStyle = `rgba(3,3,8,${0.72 * a})`;
+    ctx.fillStyle = `rgba(4,4,11,${0.985 * clamp(pk.t / 12, 0, 1)})`; // quase opaco: o jogo atrás não distrai
     ctx.fillRect(0, 0, W, H);
-    titleText(`NÍVEL ${G.level} LIMPO!`, W / 2, 96, 7, '#a5f3fc', '#8b5cf6');
-    text(pk.big ? '★ MODIFICADOR GRANDE! ESCOLHE UM ★' : 'ESCOLHE UM MODIFICADOR', W / 2, 180, 3, pk.big ? '#fde047' : '#e2e8f0', 'center');
+    if (G.story) G.story.motifs.draw();
+    text(pk.big ? '★ ESCOLHE UM GRANDE ★' : 'ESCOLHE UM', W / 2, 110, 5, pk.big ? '#fde047' : '#f8fafc', 'center', null);
     const n = pk.cards.length;
     pk.cards.forEach((c, i) => {
       const b = pickCard(i, n);
       const info = c.big ? BIGS[c.k] : MODS[c.k];
-      const sel = i === pk.sel;
-      pbox(b, sel ? '#14213d' : '#0f1228', sel ? info.color : '#334155');
-      if (sel) { ctx.fillStyle = info.color; ctx.fillRect(b.x + 2 * PX, b.y + PX, b.w - 4 * PX, PX); }
-      text(c.big ? 'GRANDE' : 'MODIFICADOR', b.x + b.w / 2, b.y + 22, 2, c.big ? '#fde047' : '#64748b', 'center');
-      text(info.name, b.x + b.w / 2, b.y + 54, 3, info.color, 'center');
-      info.desc.forEach((l, j) => text(l, b.x + b.w / 2, b.y + 110 + j * 28, 2, '#e2e8f0', 'center'));
-      if (c.k === 'dual') text(`CALHOU: ${WEAPONS[c.weapon].name}`, b.x + b.w / 2, b.y + 214, 2, HEROES.find((h) => h.weapon === c.weapon).color, 'center');
-      if (!c.big) {
-        const have = modN(c.k);
-        text(have ? `TENS ${have} → FICAS COM ${have + 1}` : 'NOVO', b.x + b.w / 2, b.y + b.h - 40, 2, have ? '#94a3b8' : '#4ade80', 'center');
+      const sel = pk.row === 0 && i === pk.sel;
+      const mid = b.x + b.w / 2;
+      pbox(b, sel ? '#14213d' : '#0b0d1c', sel ? info.color : '#1b2036');
+      text(info.name, mid, b.y + 44, 3, info.color, 'center', null);
+      info.desc.forEach((l, j) => text(l, mid, b.y + 112 + j * 28, 2, sel ? '#e2e8f0' : '#94a3b8', 'center', null));
+      if (c.k === 'dual') text(WEAPONS[c.weapon].name, mid, b.y + 220, 2, HEROES.find((h) => h.weapon === c.weapon).color, 'center', null);
+      if (c.big) return;
+      // quantos já temos, o que esta carta junta (a piscar na escolhida) e os que ainda cabem
+      const have = modN(c.k);
+      const x0 = snap(mid) - Math.floor((info.max * 5 - 2) / 2);
+      for (let q = 0; q < info.max; q++) {
+        const next = q === have && (!sel || (G.tick >> 4) & 1);
+        ctx.fillStyle = q < have || next ? info.color : '#262c47';
+        ctx.globalAlpha = q === have && !sel ? 0.45 : 1;
+        ctx.fillRect((x0 + q * 5) * PX, b.y + b.h - 44, 3 * PX, 3 * PX);
       }
+      ctx.globalAlpha = 1;
     });
     const btns = pickButtons(pk);
     btns.forEach((b, i) => {
       const on = pk.row === 1 && i === pk.bsel;
-      if (b.k === 'ante') {
-        pbox(b, on ? '#7c2d12' : '#1c0f0a', on ? '#fde047' : '#f97316');
-        text('AUMENTAR A PARADA!', b.x + b.w / 2, b.y + 18, 3, on ? '#fde047' : '#fb923c', 'center');
-      } else {
-        pbox(b, on ? '#4c0519' : '#14060b', on ? '#fda4af' : '#e11d48');
-        text(`REROLL${G.rerolls ? ' #' + (G.rerolls + 1) : ''}`, b.x + b.w / 2, b.y + 18, 3, on ? '#fecdd3' : '#fb7185', 'center');
-      }
+      const ante = b.k === 'ante';
+      pbox(b, on ? (ante ? '#7c2d12' : '#4c0519') : '#0b0d1c', on ? (ante ? '#fde047' : '#fda4af') : '#1b2036');
+      text(ante ? 'AUMENTAR A PARADA!' : 'REROLL', b.x + b.w / 2, b.y + 18, 3, ante ? (on ? '#fde047' : '#fb923c') : on ? '#fecdd3' : '#fb7185', 'center', null);
     });
-    // descrição do botão escolhido (ou do reroll, se ainda se está nas cartas)
+    // uma só linha por baixo: o que o reroll acabou de fazer, o que faz o botão escolhido ou as teclas
     const cur = pk.row === 1 ? btns[pk.bsel].k : null;
-    if (cur === 'ante') text(mode.anteText, W / 2, 638, 2, '#fdba74', 'center');
-    else text(`CARTAS NOVAS, MAS OS MONSTROS FICAM MAIS FORTES (VELOCIDADE, DANO OU VIDA)${G.rerolls ? ' · CADA VEZ PIOR' : ''}`, W / 2, 638, 2, cur ? '#fda4af' : '#64748b', 'center');
     if (pk.buff && pk.buff.t > 0) {
       ctx.globalAlpha = clamp(pk.buff.t / 30, 0, 1);
-      text(pk.buff.text, W / 2, 212, 3, '#f43f5e', 'center', '#1e1240');
+      text(pk.buff.text, W / 2, 640, 3, '#f43f5e', 'center', null);
       ctx.globalAlpha = 1;
-    }
-    const hint = touchOn ? 'TOCA NUMA CARTA OU NUM BOTÃO'
-      : usingPad ? '◀ ▶ ESCOLHE · A CONFIRMA · ↓ PARA OS BOTÕES'
-        : '←/→ ESCOLHE · ENTER CONFIRMA · ↓ OU M PARA OS BOTÕES (OU CLICA)';
-    text(hint, W / 2, 676, 2, '#94a3b8', 'center');
+    } else if (cur === 'ante') text(mode.anteText, W / 2, 644, 2, '#fdba74', 'center', null);
+    else if (cur) text(`CARTAS NOVAS, MAS OS MONSTROS FICAM MAIS FORTES${G.rerolls ? ' · CADA VEZ PIOR' : ''}`, W / 2, 644, 2, '#fda4af', 'center', null);
+    else text(touchOn ? 'TOCA NUMA CARTA OU NO REROLL' : usingPad ? '◀ ▶ ESCOLHE · A CONFIRMA · ↓ REROLL' : '←/→ ESCOLHE · ENTER CONFIRMA · ↓ REROLL', W / 2, 644, 2, '#475569', 'center', null);
   }
 
   function drawPause() {
@@ -4113,12 +4114,13 @@
     ctx.fillStyle = 'rgba(3,3,8,.88)';
     ctx.fillRect(0, 0, W, H);
     titleText('MODO DEV', W / 2, 90, 8, '#a3e635', '#16a34a');
-    text('OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
+    const story = devMode(d).levels ? devMode(d) : null;
+    text(story ? 'COMEÇA LOGO A SEGUIR AO NÍVEL ANTERIOR (COR, ARMA E MODIFICADORES AO CALHAS)' : 'OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
     const vals = {
       mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
-      level: [`NÍVEL INICIAL`, String(d.level)],
-      ante: ['PARADA AUMENTADA', d.ante ? 'SIM' : 'NÃO'],
-      boss: ['CHEFE', devMode(d).id !== 'cave' ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
+      level: story ? ['NÍVEL DA HISTÓRIA', story.levelName(d.level)] : ['NÍVEL INICIAL', String(d.level)],
+      ante: ['PARADA AUMENTADA', story ? '-' : d.ante ? 'SIM' : 'NÃO'],
+      boss: ['CHEFE', story ? '-' : devMode(d).id !== 'cave' ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
       play: ['JOGAR', ''],
     };
     DEV_ROWS.forEach((r, i) => {
@@ -4224,7 +4226,7 @@
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
-    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, MODES, enterMode, nextLevel, later, button, hit, clicks,
+    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, MODES, enterMode, nextLevel, randomCard, later, button, hit, clicks,
     steer: () => ({ stick: stickY, touchY: touch.y }),
   };
   for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }

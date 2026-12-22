@@ -70,8 +70,10 @@ window.GRUTA_MODES.story = (kit) => {
   const ASK_WEAPON = ['WOULD YOU LIKE A WEAPON', 'TO DESTROY YOUR ENEMIES?'];
   const FINALE = 'YOU ARE MORE THAN THEM NOW';
 
+  const mind = window.GRUTA_MIND(kit);
   const director = {
     finale: false,
+    awake: false, // já teve a visão que acaba em "GROW"
     /** Perdeu as vidas todas: repete só este nível. */
     retry() {
       G.lives = LIVES;
@@ -86,7 +88,12 @@ window.GRUTA_MODES.story = (kit) => {
     /** Nível do Crossing mode limpo. Devolve true se a história trata do que vem a seguir. */
     cleared() {
       if (G.level >= LAST_LEVEL) { later(() => { G.story.finale = true; go('story'); }); return true; }
-      if (run().armed) return false; // com arma: escolhe-se um modificador, como sempre
+      if (run().armed) { // com arma: escolhe-se um modificador, como sempre; antes do primeiro, a visão
+        if (G.story.awake) return false;
+        G.story.awake = true;
+        later(() => { G.ask = mind.vision(() => { G.ask = null; later(kit.openPick); }); });
+        return true;
+      }
       later(() => askWeapon(kit.nextLevel));
       return true;
     },
@@ -202,7 +209,7 @@ window.GRUTA_MODES.story = (kit) => {
 
   // ==================================================================== montar o campo
   function enter() {
-    if (!G.story) G.story = { ...director, chapter: 'story' };
+    if (!G.story) G.story = { ...director, chapter: 'story', motifs: mind.motifs() };
     G.player = { y: MID_Y, vy: 0, inv: 0, dead: false };
     if (G.story.finale) { // veio do capítulo 3
       S = { stage: END, phase: 'finale', t: 0, motes: [], trail: [], msg: null, wipe: null, foe: null, hero: { x: -40, y: BOT, vy: 0, walk: 0, form: 'body' } };
@@ -215,6 +222,7 @@ window.GRUTA_MODES.story = (kit) => {
   /** Prepara o nível G.level: inimigo novo e o texto de abertura. */
   function nextLevel() {
     S.stage = chapterLevel();
+    if (S.stage) S.first = false;
     G.lives = Math.max(G.lives, LIVES);
     newFoe();
     say(S.stage ? AFTER[S.stage - 1] : INTRO);
@@ -785,12 +793,22 @@ window.GRUTA_MODES.story = (kit) => {
     anteText: '',
     progress: () => ({ k: 1 - S.foe.hp / S.foe.max, label: '' }),
     levels: 9, // modo dev: 1-3 raquetes, 4-6 grelha, 7-9 Crossing mode
+    levelName: (n) => `${n} · ${['RAQUETES', 'GRELHA', 'CROSSING'][Math.floor((n - 1) / 3)]}`,
+    /** Começa logo a seguir a ter limpo o nível n - 1, com as escolhas feitas até aí ao calhas. */
     startAt(n) {
       const id = ['story', 'flat', 'crossing'][Math.floor((n - 1) / 3)];
-      if (id !== 'story') go(id);
-      G.level = ((n - 1) % 3) + 1;
+      const level = ((n - 1) % 3) + 1;
+      if (id !== 'story') { run().bodyColor = pick(SKINS); go(id); }
+      if (id === 'crossing') {
+        run().armed = Math.random() < 0.5;
+        for (G.level = 1; G.level < level; G.level++) {
+          if (run().armed) { kit.randomCard(false); G.story.awake = true; } else run().armed = Math.random() < 0.5; // sem arma volta a ser perguntado
+        }
+      }
+      G.level = level;
       kit.MODES[id].nextLevel();
       kit.MODES[id].respawn();
+      if (id === 'crossing') G.story.say(run().armed ? 'TAKE THEIR POWER' : 'THEN RUN');
     },
     /** Peças que os outros capítulos também usam. */
     tools: { WIPE, FADE, box, stepMotes, drawMsg, drawWipe },
