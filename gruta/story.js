@@ -1,17 +1,20 @@
-// Modo história ("Story mode"), capítulo 1: raquetes.
+// Modo história ("Story mode"): uma coisa sem corpo que fica com o poder de tudo o que derrota.
 //
-// Três níveis. Cada inimigo destruído dá-nos o poder dele, e o poder são os gráficos: começa em
-// 3 cores chapadas, passa a pixel art simples e depois a néon. No fim a raquete vira o Adamastor
-// escolhido, já na gruta.
+//   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos. No fim oferecem-lhe um corpo.
+//   2. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
+//   3. O Crossing mode normal (crossing.js), LAST_LEVEL níveis. Depois volta aqui para o final.
 //
-// Aqui só está o campo (raquetes, bola, inimigo). Vidas, nível e modificadores são da Run (run.js).
+// O realizador (G.story) liga os capítulos: decide o que vem depois de cada um. G.level volta a 1 em
+// cada capítulo. Cada capítulo é um modo à parte, com a mesma Run.
+//
+// O resto deste ficheiro é o capítulo 1 (raquetes, bola, inimigo). Vidas, nível e modificadores são da Run (run.js).
 // Modificadores que já contam aqui: Tiros Rápidos (a bola volta mais depressa para o inimigo),
 // Balas Gordas (bola maior), Gelo Eterno (inimigo mais lento) e Escudo de Faíscas (aguenta 1 golo).
 
 window.GRUTA_MODES.story = (kit) => {
   'use strict';
 
-  const { G, W, H, PX, HEROES, ctx, clamp, rnd, pick, snap, held, pressed, sfx, rumble, burst, flashAt, glow, text } = kit;
+  const { G, W, H, PX, ctx, clamp, rnd, pick, snap, held, pressed, sfx, rumble, burst, flashAt, glow, text, later } = kit;
 
   // ==================================================================== constantes
   const TOP = 56; // paredes do campo
@@ -45,7 +48,7 @@ window.GRUTA_MODES.story = (kit) => {
   ];
 
   // Cores de cada fase dos gráficos: [raquete, inimigo, bola]. A fase 0 só usa preto, branco e vermelho.
-  const heroColor = () => HEROES[G.hero].color;
+  const heroColor = () => G.run.look().color;
   const COLORS = [
     () => ['#ffffff', '#ff2e4d', '#ffffff'],
     () => [heroColor(), '#e0405e', '#fde68a'],
@@ -60,9 +63,152 @@ window.GRUTA_MODES.story = (kit) => {
   const foeDef = () => FOES[chapterLevel()];
   const ballR = () => BALL_R + run().shotPad() / 2;
 
+  // ==================================================================== o realizador
+  const LAST_LEVEL = 3; // níveis do capítulo 3
+  const SKINS = ['#3da5ff', '#22d3ee', '#2dd4bf', '#4ade80', '#fde047', '#ff8a00', '#f472b6', '#c084fc', '#f8fafc'];
+  const ASK_BODY = ['WOULD YOU LIKE TO BE GIVEN A BODY?'];
+  const ASK_WEAPON = ['WOULD YOU LIKE A WEAPON', 'TO DESTROY YOUR ENEMIES?'];
+  const FINALE = 'YOU ARE MORE THAN THEM NOW';
+
+  const director = {
+    finale: false,
+    /** Perdeu as vidas todas: repete só este nível. */
+    retry() {
+      G.lives = LIVES;
+      kit.MODES[G.story.chapter].nextLevel();
+      kit.MODES[G.story.chapter].respawn();
+      G.story.say('TRY AGAIN');
+    },
+    say(str) {
+      if (G.story.chapter === 'flat') kit.MODES.flat.say(str);
+      else G.banner = { text: str, t: 130 };
+    },
+    /** Nível do Crossing mode limpo. Devolve true se a história trata do que vem a seguir. */
+    cleared() {
+      if (G.level >= LAST_LEVEL) { later(() => { G.story.finale = true; go('story'); }); return true; }
+      if (run().armed) return false; // com arma: escolhe-se um modificador, como sempre
+      later(() => askWeapon(kit.nextLevel));
+      return true;
+    },
+    askWeapon: () => askWeapon(startCrossing),
+  };
+  /** Muda de capítulo. */
+  function go(id) {
+    G.story.chapter = id;
+    G.level = 1;
+    G.lives = Math.max(G.lives, LIVES);
+    kit.enterMode(id);
+  }
+  function startCrossing() { go('crossing'); }
+
+  /** Oferece a arma. Quem recusa joga o nível seguinte a fugir, e volta a ser perguntado no fim dele. */
+  function askWeapon(next) {
+    ask(ASK_WEAPON, [
+      ['YES', () => { run().armed = true; sfx('power'); next(); G.story.say('TAKE THEIR POWER'); }],
+      ['NO', () => { run().armed = false; next(); G.story.say('THEN RUN'); }],
+    ], true);
+  }
+  /** Oferece o corpo. Sem corpo não se sai daqui: quem recusa fica só com respostas que dizem sim. */
+  function askBody(again) {
+    ask(again ? ['WITHOUT A BODY', 'YOU WILL NEVER LEAVE THIS PLACE'] : ASK_BODY, [
+      [again ? 'GIVE ME A BODY' : 'YES', giveBody],
+      again ? ['YES', giveBody] : ['NO', () => { sfx('miss'); G.shake = 14; askBody(true); }],
+    ]);
+  }
+
+  // ==================================================================== perguntas
+  const optBox = (i, n) => ({ x: W / 2 - (n * 300 - 20) / 2 + i * 300, y: 260, w: 280, h: 56 });
+  /** Pergunta escrita letra a letra. opts: [[texto, ação], ...]; dim escurece o que está por trás. */
+  function ask(lines, opts, dim) {
+    const total = lines.join('').length;
+    let t = 0;
+    let sel = 0;
+    const shown = () => Math.floor(t / 2);
+    const choose = (i) => { G.ask = null; sfx('select'); opts[i][1](); };
+    G.ask = {
+      sel: () => sel,
+      step() {
+        t++;
+        if (shown() <= total && t % 6 === 0) sfx('wall');
+        if (t < 20) return; // para não responder com a tecla que se vinha a carregar
+        if (shown() < total) { if (pressed('ok') || kit.clicks.length) t = total * 2; return; }
+        if (pressed('left') || pressed('fl')) { sel = (sel + opts.length - 1) % opts.length; sfx('select'); }
+        if (pressed('right') || pressed('fr')) { sel = (sel + 1) % opts.length; sfx('select'); }
+        for (const c of kit.clicks) for (let i = 0; i < opts.length; i++) if (kit.hit(c, optBox(i, opts.length))) { choose(i); return; }
+        if (pressed('ok')) choose(sel);
+      },
+      draw() {
+        if (dim) { ctx.fillStyle = `rgba(3,3,8,${0.7 * clamp(t / 20, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
+        let left = shown();
+        lines.forEach((l, i) => {
+          const part = l.slice(0, Math.max(0, left)); // o resto fica em branco para a linha não andar
+          left -= l.length;
+          if (!part) return;
+          const s = 5;
+          const x0 = W / 2 - (kit.textCanvas(l, '#ffffff').textW * s) / 2;
+          text(part, x0, 200 - (lines.length - 1 - i) * 56, s, '#a5f3fc', 'left', '#1e1240');
+        });
+        if (shown() >= total) opts.forEach(([label], i) => kit.button(optBox(i, opts.length), label, i === sel));
+      },
+    };
+  }
+
+  const skinBox = (i) => ({ x: W / 2 - (SKINS.length * 72 - 16) / 2 + i * 72, y: 548, w: 56, h: 56 });
+  const okBox = { x: W / 2 - 140, y: 628, w: 280, h: 56 };
+  /** A raquete vira corpo e escolhe-se a cor, que se vê logo no boneco. */
+  function giveBody() {
+    const h = S.hero;
+    h.form = 'body';
+    G.shake = 14;
+    flashAt(h.x, h.y - 50, heroColor(), 420, 24);
+    burst(h.x, h.y - 50, [heroColor(), '#ffffff'], 40, 7);
+    sfx('power');
+    rumble(0.6, 300);
+    let t = 0;
+    let sel = Math.max(0, SKINS.indexOf(heroColor()));
+    const set = (i) => { sel = (i + SKINS.length) % SKINS.length; run().bodyColor = SKINS[sel]; sfx('select'); };
+    const done = () => {
+      run().bodyColor = SKINS[sel];
+      G.ask = null;
+      S.phase = 'walk';
+      sfx('life');
+      flashAt(h.x, h.y - 50, SKINS[sel], 300, 20);
+      say('NOW YOU CAN WALK', 90);
+    };
+    G.ask = {
+      step() {
+        t++;
+        if (t < 20) return;
+        if (pressed('left') || pressed('fl')) set(sel - 1);
+        if (pressed('right') || pressed('fr')) set(sel + 1);
+        for (const c of kit.clicks) {
+          for (let i = 0; i < SKINS.length; i++) if (kit.hit(c, skinBox(i))) set(i);
+          if (kit.hit(c, okBox)) { done(); return; }
+        }
+        if (pressed('ok')) done();
+      },
+      draw() {
+        kit.titleText('CHOOSE THE COLOUR OF YOUR BODY', W / 2, 200, 5, '#a5f3fc', '#8b5cf6');
+        SKINS.forEach((c, i) => {
+          const b = skinBox(i);
+          if (i === sel) box('#ffffff', b.x - 2 * PX, b.y - 2 * PX, b.w + 4 * PX, b.h + 4 * PX);
+          box('#0b0915', b.x - PX, b.y - PX, b.w + 2 * PX, b.h + 2 * PX);
+          box(c, b.x, b.y, b.w, b.h);
+        });
+        kit.button(okBox, 'THIS IS ME', true);
+      },
+    };
+  }
+
   // ==================================================================== montar o campo
   function enter() {
+    if (!G.story) G.story = { ...director, chapter: 'story' };
     G.player = { y: MID_Y, vy: 0, inv: 0, dead: false };
+    if (G.story.finale) { // veio do capítulo 3
+      S = { stage: END, phase: 'finale', t: 0, motes: [], trail: [], msg: null, wipe: null, foe: null, hero: { x: -40, y: BOT, vy: 0, walk: 0, form: 'body' } };
+      say(FINALE, 130);
+      return;
+    }
     S = { stage: 0, first: true, moved: false, motes: [], trail: [], msg: null, wipe: null, hero: null, serveTo: -1 };
     nextLevel();
   }
@@ -258,28 +404,27 @@ window.GRUTA_MODES.story = (kit) => {
       });
     }
   }
-  function stepMotes() {
-    const p = G.player;
-    for (const m of S.motes) {
+  /** Um passo dos bocados: saltam, esperam e vão ter a (x, y). Devolve os que ainda não chegaram. */
+  function stepMotes(motes, x, y, onHit) {
+    for (const m of motes) {
       m.t++;
       if (m.t > m.wait) {
-        const dx = ME_X - m.x;
-        const dy = p.y - m.y;
+        const dx = x - m.x;
+        const dy = y - m.y;
         const d = Math.hypot(dx, dy) || 1;
         const sp = Math.min(26, 4 + (m.t - m.wait) * 0.7);
         m.vx = (dx / d) * sp;
         m.vy = (dy / d) * sp;
         if (d < sp + 14) {
           m.dead = true;
-          S.glowT = 14;
+          if (onHit) onHit();
           if (G.tick % 3 === 0) sfx('catch');
         }
       } else { m.vx *= 0.95; m.vy *= 0.95; }
       m.x += m.vx;
       m.y += m.vy;
     }
-    S.motes = S.motes.filter((m) => !m.dead);
-    if (S.glowT > 0) S.glowT--;
+    return motes.filter((m) => !m.dead);
   }
 
   // ==================================================================== passo
@@ -288,9 +433,10 @@ window.GRUTA_MODES.story = (kit) => {
     if (run().tickShield()) sfx('catch');
     if (S.wipe && ++S.wipe.t >= WIPE) S.wipe = null;
     if (S.msg && ++S.msg.t >= S.msg.hold + FADE) S.msg = null;
-    if (S.phase === 'end') { stepEnd(); return; }
+    if (S.stage === END) { stepEnd(); return; }
     stepPlayer();
-    stepMotes();
+    if (S.glowT > 0) S.glowT--;
+    S.motes = stepMotes(S.motes, ME_X, G.player.y, () => { S.glowT = 14; });
     if (S.phase === 'clear') { stepClear(); return; }
     stepFoe();
     if (S.phase === 'intro' && (!S.msg || S.msg.t >= S.msg.hold)) serve(); // o texto começa a sumir: joga-se
@@ -309,7 +455,7 @@ window.GRUTA_MODES.story = (kit) => {
       S.stage = END;
       S.phase = 'end';
       S.t = 0;
-      S.hero = { x: ME_X, y: G.player.y + 44, vy: 0, walk: 0, land: false };
+      S.hero = { x: ME_X, y: G.player.y + 44, vy: 0, walk: 0, land: false, form: 'paddle' };
       say(AFTER[2], 130);
     }
     S.wipe = { t: 0, from, x: ME_X, y: G.player.y };
@@ -318,22 +464,39 @@ window.GRUTA_MODES.story = (kit) => {
     rumble(0.4, 300);
   }
 
-  /** Final: a raquete virou Adamastor. Cai no chão da gruta e anda até ao meio. */
+  /**
+   * Cenas na gruta completa. 'end': a raquete vai ao meio e oferecem-lhe um corpo; 'walk': com corpo,
+   * cai no chão e sai pela direita para o capítulo 2; 'finale': o fim da história, por agora.
+   */
+  const FLOAT_Y = 480; // pés do boneco enquanto se escolhe
   function stepEnd() {
     const h = S.hero;
     S.t++;
-    if (S.t < WIPE) return;
-    if (!h.land) {
-      h.vy += 0.6;
-      h.y += h.vy;
-      if (h.y >= BOT) {
+    if (S.phase === 'end') {
+      if (S.t < WIPE) return;
+      h.x += (W / 2 - h.x) * 0.05;
+      h.y += (FLOAT_Y - h.y) * 0.05;
+      if (!S.msg && Math.abs(h.x - W / 2) < 2) { h.x = W / 2; h.y = FLOAT_Y; later(() => askBody(false)); }
+      return;
+    }
+    if (S.phase === 'walk') {
+      if (!h.land) {
+        h.vy += 0.6;
+        h.y += h.vy;
+        if (h.y < BOT) return;
         h.y = BOT;
         h.land = true;
         G.shake = 8;
         sfx('runner');
         burst(h.x, BOT, ['#94a3b8', '#475569'], 14, 4);
+        return;
       }
-    } else if (h.x < W / 2) {
+      h.x += 5;
+      h.walk += 0.22;
+      if (h.x > W + 60) later(() => go('flat'));
+      return;
+    }
+    if (h.x < W / 2) {
       h.x = Math.min(W / 2, h.x + 4.5);
       h.walk += 0.22;
     } else if (!h.done) {
@@ -341,7 +504,7 @@ window.GRUTA_MODES.story = (kit) => {
       flashAt(h.x, BOT - 50, heroColor(), 300, 20);
       sfx('life');
     }
-    if (h.done && S.t > h.done + 60 && (pressed('ok') || kit.clicked())) kit.toTitle();
+    if (h.done && S.t > h.done + 60 && (pressed('ok') || kit.clicks.length)) kit.toTitle();
   }
 
   // ==================================================================== desenho: fundos
@@ -527,9 +690,17 @@ window.GRUTA_MODES.story = (kit) => {
   function drawEnd() {
     const h = S.hero;
     const t = S.t;
-    kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 + Math.sin(t * 0.03) * 20 });
-    kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 + Math.cos(t * 0.05) * 24 });
-    kit.drawHero(h.x, h.y, HEROES[G.hero], { facing: 1, walk: h.walk, moving: h.land && !h.done, aim: h.done ? 'up' : null, ready: true });
+    if (S.phase !== 'end') { // só depois da pergunta, para não tapar o texto
+      kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 + Math.sin(t * 0.03) * 20 });
+      kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 + Math.cos(t * 0.05) * 24 });
+    }
+    if (h.form === 'paddle') drawPaddle(2, h.x, h.y - 44, ME_H, heroColor(), true);
+    else {
+      const look = run().look();
+      const armed = S.phase === 'finale' && run().armed;
+      const moving = S.phase === 'finale' ? !h.done : !!h.land;
+      kit.drawHero(h.x, h.y, { ...look, weapon: armed ? 'blaster' : null }, { facing: 1, walk: h.walk, moving, aim: h.done && armed ? 'up' : null });
+    }
     kit.drawParts();
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -558,15 +729,12 @@ window.GRUTA_MODES.story = (kit) => {
     for (let j = 0; j < src.height; j++) for (let i = 0; i < src.width; i++) if ((BAYER[(j % 4) * 4 + (i % 4)] + 0.5) / 16 > k) g.clearRect(i, j, 1, 1);
     ctx.drawImage(melt, Math.round(x - (src.textW * s) / 2), y - 2 * s, src.width * s, src.height * s);
   }
-  function drawMsg() {
-    const m = S.msg;
-    if (!m) return;
+  function drawMsg(m, stage, y) {
     const k = Math.min(clamp(m.t / 20, 0, 1), clamp((m.hold + FADE - m.t) / FADE, 0, 1));
     const s = m.str.length > 20 ? 5 : 8;
-    const y = S.stage === END ? 110 : 300;
-    if (S.stage === 0) { meltText(m.str, W / 2, y, s, '#ffffff', k); return; }
+    if (stage === 0) { meltText(m.str, W / 2, y, s, '#ffffff', k); return; }
     ctx.globalAlpha = k;
-    if (S.stage === 1) text(m.str, W / 2, y, s, '#fde68a', 'center', '#0f1028');
+    if (stage === 1) text(m.str, W / 2, y, s, '#fde68a', 'center', '#0f1028');
     else kit.titleText(m.str, W / 2, y, s, '#a5f3fc', '#8b5cf6');
     ctx.globalAlpha = 1;
   }
@@ -581,16 +749,19 @@ window.GRUTA_MODES.story = (kit) => {
     }
     ctx.clip();
   }
+  /** Os gráficos novos abrem em onda a partir de (w.x, w.y); paint(st) desenha a cena na fase st. */
+  function drawWipe(w, stage, paint) {
+    const k = w.t / WIPE;
+    paint(w.from);
+    ctx.save();
+    clipCircle(w.x, w.y, k * k * 1500);
+    paint(stage);
+    ctx.restore();
+  }
   function draw() {
-    if (S.wipe) { // os gráficos novos abrem em onda a partir da nossa raquete
-      const k = S.wipe.t / WIPE;
-      drawStage(S.wipe.from);
-      ctx.save();
-      clipCircle(S.wipe.x, S.wipe.y, k * k * 1400);
-      drawStage(S.stage);
-      ctx.restore();
-    } else drawStage(S.stage);
-    drawMsg();
+    if (S.wipe) drawWipe(S.wipe, S.stage, drawStage);
+    else drawStage(S.stage);
+    if (S.msg) drawMsg(S.msg, S.stage, S.stage === END ? 110 : 300);
   }
 
   // ==================================================================== o modo
@@ -613,11 +784,20 @@ window.GRUTA_MODES.story = (kit) => {
     startAnte() {},
     anteText: '',
     progress: () => ({ k: 1 - S.foe.hp / S.foe.max, label: '' }),
-    levels: FOES.length,
-    blurb: { name: 'CAPÍTULO 1', desc: 'Destrói o inimigo e fica com o poder dele' },
+    levels: 9, // modo dev: 1-3 raquetes, 4-6 grelha, 7-9 Crossing mode
+    startAt(n) {
+      const id = ['story', 'flat', 'crossing'][Math.floor((n - 1) / 3)];
+      if (id !== 'story') go(id);
+      G.level = ((n - 1) % 3) + 1;
+      kit.MODES[id].nextLevel();
+      kit.MODES[id].respawn();
+    },
+    /** Peças que os outros capítulos também usam. */
+    tools: { WIPE, FADE, box, stepMotes, drawMsg, drawWipe },
+    blurb: { name: 'MODO HISTÓRIA', desc: 'Destrói os inimigos e fica com o poder deles' },
     help: (touch) => (touch
-      ? ['3 NÍVEIS · CADA INIMIGO DESTRUÍDO MELHORA OS GRÁFICOS', 'TELEMÓVEL: ARRASTA O DEDO PARA CIMA E PARA BAIXO, A RAQUETE VAI ATRÁS']
-      : ['3 NÍVEIS · CADA INIMIGO DESTRUÍDO MELHORA OS GRÁFICOS', 'W/S OU ↑/↓ MEXE A RAQUETE · COMANDO XBOX: ANALÓGICO OU D-PAD · ESC / ☰ PAUSA']),
+      ? ['3 CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE', 'TELEMÓVEL: ARRASTA O DEDO PARA TE MEXERES']
+      : ['3 CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE', 'WASD OU SETAS PARA TE MEXERES · COMANDO XBOX: ANALÓGICO OU D-PAD · ESC / ☰ PAUSA']),
     debug: () => S,
   };
 };

@@ -116,6 +116,7 @@ body.touch-on .tfs { display: block; }
 .tz-fire::after { content: 'ARRASTA PARA DISPARAR ✦'; right: max(18px, env(safe-area-inset-right)); }
 /* modos na vertical (história): a raquete segue o dedo, sem joysticks */
 .touch-ui.slide .tstick, .touch-ui.slide .tz-fire::after { display: none; }
+.touch-ui.nofire .tz-fire::after { display: none; }
 .touch-ui.slide .tz-move::after { content: '▲▼ ARRASTA O DEDO'; }
 
 .tbtn {
