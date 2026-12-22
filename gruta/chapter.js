@@ -6,11 +6,13 @@
 //   lines                      texto que abre cada nível; hints = [teclado, telemóvel]
 //   looks                      gráficos por nível: { bg, ink, me, foe, msg }; ink = tudo desta cor (nível de uma cor)
 //   arms                       ver arms.js
+//   msgY                       altura dos textos (300 se faltar)
 //   band                       true = faixa escura por trás dos textos
 //   setup(i)                   montar o nível i (0..2); place() pôr o jogador no sítio (início e depois de morrer)
 //   step()                     um passo, com o jogador vivo; idle() = passo do resto do mundo, sempre
 //   paint(look, i)             desenhar; bloom(i) = brilhos (só com gráficos néon)
 //   foes()                     inimigos vivos { x, y, color }: desfazem-se quando o nível acaba, e falam
+//   voices()                   quem pode falar, se não forem todos os foes()
 //   goal()                     { n, of }: quanto falta; body() = { x, y }
 
 window.GRUTA_CHAPTER = (kit, def) => {
@@ -18,6 +20,7 @@ window.GRUTA_CHAPTER = (kit, def) => {
 
   const { G, W, H, PX, MODES, ctx, clamp, rnd, sfx, text, glow } = kit;
   const LIVES = 3;
+  const MSG_Y = def.msgY || 300;
   const READ = 110; // passos para ler o texto antes de começar
   const tools = () => MODES.story.tools;
   let B = null;
@@ -145,11 +148,11 @@ window.GRUTA_CHAPTER = (kit, def) => {
     if (B.msg) {
       if (def.band) { // o campo tem linhas a mais para se ler por cima
         ctx.globalAlpha = 0.85 * Math.min(clamp(B.msg.t / 20, 0, 1), clamp((B.msg.hold + tools().FADE - B.msg.t) / tools().FADE, 0, 1));
-        tools().box(L.bg, 0, 276, W, 128);
+        tools().box(L.bg, 0, MSG_Y - 24, W, 128);
         ctx.globalAlpha = 1;
       }
-      tools().drawMsg(B.msg, B.i, 300, L.msg);
-      if (B.level === 1 && !B.wipe) text(def.hints[kit.isTouch() ? 1 : 0], W / 2, 372, 2, L.msg, 'center', null);
+      tools().drawMsg(B.msg, B.i, MSG_Y, L.msg);
+      if (B.level === 1 && !B.wipe) text(def.hints[kit.isTouch() ? 1 : 0], W / 2, MSG_Y + 72, 2, L.msg, 'center', null);
     }
     kit.drawTexts();
     if (B.in > 0) { ctx.fillStyle = `rgba(0,0,0,${B.in / 30})`; ctx.fillRect(0, 0, W, H); }
@@ -171,7 +174,7 @@ window.GRUTA_CHAPTER = (kit, def) => {
     nextLevel,
     respawn,
     say,
-    voices: () => (B.phase === 'play' && !B.wait ? def.foes().map((m) => ({ at: () => m, ok: () => !m.dead && B.phase === 'play' })) : []),
+    voices: () => (B.phase === 'play' && !B.wait ? (def.voices || def.foes)().map((m) => ({ at: () => m, ok: () => !m.dead && B.phase === 'play' })) : []),
     onCard: (c) => def.arms.onCard(c),
     startAnte() {},
     anteText: '',

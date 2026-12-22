@@ -4,7 +4,8 @@
 // O campo f dá:
 //   box                [x0, y0, x1, y1]; wrap = true se o que sai de um lado entra pelo outro
 //   main()             arma principal; body() = { x, y } do jogador
-//   targets()          inimigos { x, y, rad, hp, dead }; bolts() = raios deles { x, y, dead, color }
+//   muzzles()          de onde saem os tiros, se não for só do body(): [{ x, y }, ...] (opcional)
+//   targets()          inimigos { x, y, rad, hp, dead }, ou retângulos com hw e hh (meia largura e altura); bolts() = raios deles { x, y, dead, color }
 //   kill(m)            m acabou de morrer (o campo trata de pontos e efeitos)
 //   solid(x, y)        há parede? (opcional); spot() = sítio livre para a Fonte e a Torreta
 
@@ -33,13 +34,16 @@ window.GRUTA_ARMS = (kit, f) => {
   const boomsOut = (owner) => A.shots.filter((s) => s.type === 'boom' && s.owner === owner).length;
   function shoot(wk, a, owner, color) {
     if (wk === 'boomerang' && boomsOut(owner) >= run().boomMax()) return false;
+    for (const b of f.muzzles ? f.muzzles() : [f.body()]) shootFrom(b, wk, a, owner, color);
+    return true;
+  }
+  function shootFrom(b, wk, a, owner, color) {
     const offs = run().weaponOffsets(wk);
     let angles = offs.map((o) => a + o);
     if (run().has('chaos')) {
       angles = [a];
       while (angles.length < offs.length * 2) angles.push(rnd(-Math.PI, Math.PI));
     }
-    const b = f.body();
     const x = b.x + Math.cos(a) * 18;
     const y = b.y + Math.sin(a) * 18;
     const vol = run().volley(wk, angles, owner, color);
@@ -50,7 +54,6 @@ window.GRUTA_ARMS = (kit, f) => {
       }
     } else for (const q of angles) A.beams.push(makeBeam(x, y, q, color));
     flashAt(x, y, color, kit.weaponFx(wk) * 0.8, 8);
-    return true;
   }
   /** Dispara no ângulo a, se a arma já arrefeceu. A Dupla Arma dispara para o lado oposto. */
   function fire(a) {
@@ -69,9 +72,12 @@ window.GRUTA_ARMS = (kit, f) => {
 
   // ==================================================================== acertar
   const alive = () => f.targets().filter((m) => !m.dead);
-  function hurt(m, src = 'shot') {
+  /** Distância de (x, y) à beira do inimigo m (0 ou menos = lá dentro). */
+  const gap = (m, x, y) => (m.hw ? Math.hypot(Math.max(0, Math.abs(m.x - x) - m.hw), Math.max(0, Math.abs(m.y - y) - m.hh)) : Math.hypot(m.x - x, m.y - y) - m.rad);
+  /** mul = quantas vezes o dano de um tiro normal. */
+  function hurt(m, src = 'shot', mul = 1) {
     if (m.dead) return;
-    m.hp = Math.round((m.hp - run().dmgMul()) * 1000) / 1000;
+    m.hp = Math.round((m.hp - run().dmgMul() * mul) * 1000) / 1000;
     if (m.hp > 0) {
       m.hitT = 8;
       burst(m.x, m.y, ['#ffffff', '#e2e8f0'], 6, 3);
@@ -163,7 +169,7 @@ window.GRUTA_ARMS = (kit, f) => {
       const pad = (s.pad || 0) + 5;
       for (const m of alive()) {
         if (s.dead) return;
-        if ((s.hit && s.hit.has(m)) || Math.hypot(m.x - s.x, m.y - s.y) > m.rad + pad) continue;
+        if ((s.hit && s.hit.has(m)) || gap(m, s.x, s.y) > pad) continue;
         (s.hit ||= new Set()).add(m);
         hurt(m);
         spend(s);
@@ -229,7 +235,7 @@ window.GRUTA_ARMS = (kit, f) => {
     A.orbA += 0.07;
     for (const o of orbs()) {
       for (const b of f.bolts()) if (!b.dead && Math.hypot(b.x - o.x, b.y - o.y) < 20) cancel(b);
-      for (const m of alive()) if ((m.orbT || 0) <= G.tick && Math.hypot(m.x - o.x, m.y - o.y) < m.rad + 10) { m.orbT = G.tick + 30; hurt(m, 'orb'); }
+      for (const m of alive()) if ((m.orbT || 0) <= G.tick && gap(m, o.x, o.y) < 10) { m.orbT = G.tick + 30; hurt(m, 'orb'); }
     }
   }
   function explode(e) {
@@ -289,5 +295,5 @@ window.GRUTA_ARMS = (kit, f) => {
     if (A.fountain) glow(A.fountain.x, A.fountain.y - 10, '#38bdf8', 140, 0.35);
   }
 
-  return { reset, onCard, fire, step, draw, bloom, debug: () => A };
+  return { reset, onCard, fire, step, draw, bloom, hurt, gap, debug: () => A };
 };

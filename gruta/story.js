@@ -3,7 +3,8 @@
 //   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos. No fim oferecem-lhe um corpo.
 //   2. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
 //   3. O Crossing mode normal (crossing.js).
-//   4+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js. No fim volta aqui para o final.
+//   4+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js, wall.js, city.js,
+//       swarm.js. Entre jogos a personagem fala sozinha (doubt.js). No fim volta aqui para o final.
 //
 // O realizador (G.story) liga os capítulos pela ordem da lista CHAPTERS. Cada um tem LAST_LEVEL níveis (G.level
 // volta a 1) e é um modo à parte, com a mesma Run. Do 4.º em diante, tirar um da lista não mexe com os outros.
@@ -74,6 +75,9 @@ window.GRUTA_MODES.story = (kit) => {
     ['snake', 'SERPENTE'],
     ['maze', 'LABIRINTO'],
     ['space', 'ÓRBITA'],
+    ['wall', 'MURALHA'],
+    ['city', 'CIDADE'],
+    ['swarm', 'ENXAME'],
   ];
   const chapters = () => CHAPTERS.filter(([id]) => kit.MODES[id]);
   const chapterNo = () => chapters().findIndex(([id]) => id === G.story.chapter);
@@ -82,9 +86,10 @@ window.GRUTA_MODES.story = (kit) => {
   const ASK_BODY = ['WOULD YOU LIKE TO BE GIVEN A BODY?'];
   const ASK_WEAPON = ['WOULD YOU LIKE A WEAPON', 'TO DESTROY YOUR ENEMIES?'];
   const TAKE_WEAPON = ['THEY WILL NOT STOP HUNTING YOU.', 'TAKE THE WEAPON.'];
-  const FINALE = 'NOTHING IS LEFT TO STOP YOU';
+  const FINALE = 'NOTHING IS LEFT TO STOP US';
 
   const mind = window.GRUTA_MIND(kit);
+  const doubt = window.GRUTA_DOUBT(kit);
   const newVoice = window.GRUTA_VOICES(kit);
   const director = {
     finale: false,
@@ -104,9 +109,9 @@ window.GRUTA_MODES.story = (kit) => {
     /** Nível limpo (do capítulo 3 em diante). Devolve true se a história trata do que vem a seguir. */
     cleared() {
       const last = G.level >= LAST_LEVEL;
-      if (last && !nextChapter()) { later(() => { G.story.finale = true; go('story'); }); return true; }
+      if (last && !nextChapter()) { travel(() => { G.story.finale = true; go('story'); }); return true; }
       if (!run().armed) { // daqui para a frente não se passa sem arma
-        later(() => (last ? askWeapon(() => go(nextChapter()), true) : askWeapon(kit.nextLevel)));
+        later(() => (last ? askWeapon(() => travel(() => go(nextChapter())), true) : askWeapon(kit.nextLevel)));
         return true;
       }
       if (!G.story.awake) { // antes do primeiro modificador, a visão
@@ -120,13 +125,18 @@ window.GRUTA_MODES.story = (kit) => {
     /** Escolhido o modificador: se o capítulo acabou passa ao seguinte. */
     advance() {
       if (G.level < LAST_LEVEL || !nextChapter()) return false;
-      later(() => { go(nextChapter()); run().fillShield(); });
+      travel(() => { go(nextChapter()); run().fillShield(); });
       return true;
     },
     /** As vozes dos inimigos, cada vez com mais medo. */
-    tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(chapterNo() >> 1, 0, 2)); },
-    askWeapon: () => askWeapon(startCrossing),
+    tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(Math.floor((chapterNo() * 3) / chapters().length), 0, 2)); },
+    /** Fim do capítulo 2: a conversa e depois a oferta da arma. */
+    askWeapon: () => travel(() => askWeapon(startCrossing)),
   };
+  /** Entre dois jogos a personagem fala sozinha; depois segue-se next(). */
+  function travel(next) {
+    later(() => { G.ask = doubt(chapterNo() + 1, nextChapter() || 'end', () => { G.ask = null; later(next); }); });
+  }
   /** Muda de capítulo. */
   function go(id) {
     G.story.chapter = id;
@@ -535,7 +545,7 @@ window.GRUTA_MODES.story = (kit) => {
       }
       h.x += 5;
       h.walk += 0.22;
-      if (h.x > W + 60) later(() => go('flat'));
+      if (h.x > W + 60) travel(() => go('flat'));
       return;
     }
     if (h.x < W / 2) {

@@ -235,7 +235,7 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
   modificadores as mesmas palavras aparecem de vez em quando ao fundo. As palavras e os tempos estão em `mind.js`.
 - Quem chega ao fim do 3.º nível sem arma já só tem respostas que dizem sim: os capítulos seguintes precisam dela.
 
-### Capítulos 4, 5 e 6: outros jogos antigos
+### Capítulos 4 a 9: outros jogos antigos
 
 Cada capítulo tem 3 níveis e recomeça em gráficos simples até ao néon. Entre níveis escolhes um modificador, e no fim de
 cada capítulo a escolha é de **modificadores grandes**.
@@ -245,14 +245,23 @@ cada capítulo a escolha é de **modificadores grandes**.
 | 4. Serpente | 10-12 | Come 15, 22 e 30 inimigos; cada um deixa-te mais comprido. Sais por um lado e entras pelo outro | Guardas que matam ao toque, paredes, a tua própria cauda, e raios a partir do nível 11 (a cauda para-os). Um guarda morto a tiro deixa um núcleo que vale por dois |
 | 5. Labirinto | 13-15 | Apaga todos os pontos da rede | 3 ou 4 guardas atrás de ti. Os 4 nós grandes ligam a arma uns segundos: aí são eles que fogem, e apanha-los a tiro ou à mão |
 | 6. Órbita | 16-18 | Flutuas com inércia e desfazes os destroços, que se partem em dois. Usas a arma do teu Adamastor, em qualquer ângulo | Naves a partir do nível 17. No 18 só conta destruir o **núcleo** |
+| 7. Muralha | 19-21 | Há uma parede à volta do céu. Um escudo por cima da cabeça devolve a bola, e também disparas; a bola tira 3 de vida | Se a bola cair perdes uma vida. Voadores a partir do nível 20. No 21 só conta fechar o **olho** |
+| 8. Cidade | 22-24 | És um gigante: andas pelos prédios dentro e eles desfazem-se. Saltar faz tremer o chão | Tanques e voadores. Só os raios te magoam |
+| 9. Enxame | 25-27 | Os invasores somos nós: mexes um enxame inteiro, que dispara para baixo | Cada raio leva um de nós; cada defensor destruído junta-se a nós. No 27 está o último canhão deles |
 
-- Disparar atrasa a serpente e para-te nos outros dois (menos com o **Rambo!**). Todos os modificadores funcionam nos três; na
+- Disparar atrasa a serpente, a muralha e o enxame, e para-te nos outros (menos com o **Rambo!**). Todos os modificadores funcionam em todos; na
   Órbita não há paredes, por isso o Ricochete dá mais alcance aos tiros.
 - Teclado: `WASD` anda, setas disparam, `Espaço` dispara em frente. Comando: os dois analógicos. Telemóvel: os dois joysticks.
 - Depois do último nível aparece "TO BE CONTINUED".
 
-**Afinar ou tirar um capítulo:** a dificuldade está na tabela `LEVELS` no topo de `snake.js`, `maze.js` e `space.js`. Para tirar
+**Afinar ou tirar um capítulo:** a dificuldade está na tabela `LEVELS` no topo de cada ficheiro (`snake.js`, `maze.js`, `space.js`, `wall.js`, `city.js`, `swarm.js`). Para tirar
 um, apaga a linha dele em `CHAPTERS` (`story.js`) e o `<script>` em `index.html`; os outros, o final e o modo dev acertam-se sozinhos.
+
+### As conversas entre jogos
+
+Sempre que o jogo muda, a personagem fala sozinha num ecrã escuro: uma parte duvida ("Must we keep going, rend all this flesh?") e a
+outra tem fome ("YES"). Começa em "eu" e acaba em "nós", e há mais uma sombra atrás dela por cada jogo passado. Um toque mostra o texto
+todo, outro passa à frente. As conversas estão em `SCENES`, em `doubt.js`, uma por jogo que vem a seguir.
 
 ### As vozes dos inimigos
 
@@ -271,11 +280,15 @@ crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 mind.js       as palavras da história: a visão que acaba em "GROW" e o fundo dos modificadores
 flat.js       a grelha vista de cima do modo história (capítulo 2) e a rotação para o isométrico
 voices.js     as frases dos inimigos na história
-chapter.js    o que é igual nos capítulos 4 a 6: textos, vidas, morrer, limpar o nível, trocar de gráficos
-arms.js       armas e modificadores para campos vistos de cima (capítulos 4 a 6)
+chapter.js    o que é igual nos capítulos 4 a 9: textos, vidas, morrer, limpar o nível, trocar de gráficos
+arms.js       armas e modificadores para campos vistos de cima (capítulos 4 a 9)
 snake.js      capítulo 4: a serpente
 maze.js       capítulo 5: o labirinto
 space.js      capítulo 6: destroços em órbita e o núcleo
+wall.js       capítulo 7: a muralha
+city.js       capítulo 8: o gigante na cidade
+swarm.js      capítulo 9: o enxame
+doubt.js      as conversas da personagem consigo própria entre jogos
 story.js      o modo história: quem liga os capítulos, as perguntas e o capítulo 1 (raquetes)
 ```
 
@@ -300,7 +313,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha, 7-9 o Crossing, 10-12 a serpente, 13-15 o labirinto e 16-18 a órbita. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha, 7-9 o Crossing, 10-12 a serpente, 13-15 o labirinto, 16-18 a órbita, 19-21 a muralha, 22-24 a cidade e 25-27 o enxame. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
