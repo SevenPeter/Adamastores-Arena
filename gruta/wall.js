@@ -339,7 +339,7 @@ window.GRUTA_MODES.wall = (kit) => {
     voices: () => [...S.foes, ...(S.eye ? [S.eye] : S.bricks.filter((o) => o.y > 170))],
     wipeFoes() { S.foes = []; S.bricks = []; S.bolts = []; S.balls = []; },
     goal: () => (def().eye ? { n: def().eye - Math.max(0, S.eye ? S.eye.hp : 0), of: def().eye } : { n: S.broken, of: S.total }),
-    leave: () => G.story.grow(body()),
+    leave: () => G.story.evade(body()),
     debug: () => ({ S }),
   });
 };

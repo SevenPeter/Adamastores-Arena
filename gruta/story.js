@@ -1,15 +1,16 @@
 // Modo história ("Story mode"): uma coisa sem corpo que fica com o poder de tudo o que derrota.
 //
 //   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos.
-//   2. A muralha (wall.js): a raquete roda e passa para o fundo. No fim nasce-lhe uma cabeça (birth.js).
-//   3. Esconder-se entre blocos (blocks.js). No fim oferecem-lhe um corpo (birth.js).
-//   4. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
-//   5. O Crossing mode normal (crossing.js).
-//   6+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js, city.js, swarm.js. Desde que tem corpo,
+//   2. A muralha (wall.js): a raquete roda e passa para o fundo. No fim escapa à luz que a procura (birth.js).
+//   3. A serpente (snake.js): escapou e come para crescer, sem armas. No fim nasce-lhe uma cabeça (birth.js).
+//   4. Esconder-se entre blocos (blocks.js). No fim oferecem-lhe um corpo (birth.js).
+//   5. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
+//   6. O Crossing mode normal (crossing.js).
+//   7+. Outros jogos antigos, um por capítulo: maze.js, space.js, city.js, swarm.js. Desde que tem corpo,
 //       entre jogos a personagem fala sozinha (doubt.js). No fim volta aqui para o final.
 //
 // O realizador (G.story) liga os capítulos pela ordem da lista CHAPTERS. Cada um tem LAST_LEVEL níveis (G.level
-// volta a 1) e é um modo à parte, com a mesma Run. Do 6.º em diante, tirar um da lista não mexe com os outros.
+// volta a 1) e é um modo à parte, com a mesma Run. Do 7.º em diante, tirar um da lista não mexe com os outros.
 //
 // O resto deste ficheiro é o capítulo 1 (raquetes, bola, inimigo). Vidas, nível e modificadores são da Run (run.js).
 // Modificadores que já contam aqui: Tiros Rápidos (a bola volta mais depressa para o inimigo),
@@ -69,14 +70,14 @@ window.GRUTA_MODES.story = (kit) => {
 
   // ==================================================================== o realizador
   const LAST_LEVEL = 3; // níveis de cada capítulo
-  /** Os capítulos, por ordem: [id do modo, nome no modo dev]. Do 6.º em diante podem trocar de ordem ou sair. */
+  /** Os capítulos, por ordem: [id do modo, nome no modo dev]. Do 7.º em diante podem trocar de ordem ou sair. */
   const CHAPTERS = [
     ['story', 'RAQUETES'],
     ['wall', 'MURALHA'],
+    ['snake', 'SERPENTE'],
     ['blocks', 'BLOCOS'],
     ['flat', 'GRELHA'],
     ['crossing', 'CROSSING'],
-    ['snake', 'SERPENTE'],
     ['maze', 'LABIRINTO'],
     ['space', 'ÓRBITA'],
     ['city', 'CIDADE'],
@@ -132,7 +133,9 @@ window.GRUTA_MODES.story = (kit) => {
     },
     /** As vozes dos inimigos, cada vez com mais medo. */
     tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(Math.floor((chapterNo() * 3) / chapters().length), 0, 2), mode.voiceLines); },
-    /** Fim da muralha: a barra (em from) ganha cabeça e cai para dentro dos blocos. */
+    /** Fim da muralha: a barra (em from) escapa à luz e parte-se em três pedaços, a serpente. */
+    evade(from) { later(() => { G.ask = birth.evade(from, () => { G.ask = null; G.story.carry = birth.HEAD_AT; later(() => go('snake')); }); }); },
+    /** Fim da serpente: ela (from.cells, da cabeça para a cauda) volta a ser uma linha, ganha cabeça e cai para dentro dos blocos. */
     grow(from) { later(() => { G.ask = birth.grow(from, () => { G.ask = null; later(() => go('blocks')); }); }); },
     /** Fim dos blocos: a peça (em from) recebe um corpo e sai a andar para a grelha. */
     body(from) { later(() => { G.ask = birth.body(from, () => { G.ask = null; travel(() => go('flat')); }); }); },
@@ -141,7 +144,7 @@ window.GRUTA_MODES.story = (kit) => {
   };
   /** Entre dois jogos a personagem fala sozinha; depois segue-se next(). */
   function travel(next) {
-    later(() => { G.ask = doubt(Math.max(1, chapterNo() - 1), nextChapter() || 'end', () => { G.ask = null; later(next); }); });
+    later(() => { G.ask = doubt(Math.max(1, chapterNo() - 2), nextChapter() || 'end', () => { G.ask = null; later(next); }); });
   }
   /** Muda de capítulo. */
   function go(id) {
@@ -769,7 +772,8 @@ window.GRUTA_MODES.story = (kit) => {
       const level = ((n - 1) % LAST_LEVEL) + 1;
       const at = (name) => chapters().findIndex(([q]) => q === name);
       const gun = at('crossing');
-      if (id === 'blocks' && level === 1) { go('wall'); G.level = LAST_LEVEL; G.story.grow({ x: W / 2, y: 664 }); return; } // com a cena que lá leva
+      if (id === 'snake' && level === 1) { go('wall'); G.level = LAST_LEVEL; G.story.evade({ x: W / 2, y: 664 }); return; } // com a cena que lá leva
+      if (id === 'blocks' && level === 1) { go('snake'); G.level = LAST_LEVEL; G.story.grow({ x: 860, y: 460, cells: Array.from({ length: 24 }, (_, i) => ({ x: 860 - Math.min(i, 12) * 40, y: 460 - Math.max(0, i - 12) * 40 })) }); return; } // idem
       if (id === 'flat' && level === 1) { go('blocks'); G.level = LAST_LEVEL; G.story.body({ x: W / 2, y: 400, rot: 0 }); return; } // a pergunta do corpo
       if (no >= at('flat')) run().bodyColor = pick(birth.SKINS);
       if (no > 0) go(id);
