@@ -1,4 +1,4 @@
-// Modo história, capítulo 2: atravessar uma grelha quadrada, vista de cima e sem arma.
+// Modo história, capítulo 4: atravessar uma grelha quadrada, vista de cima e sem arma.
 //
 // As casas são as mesmas do Crossing mode (11 × 11, com as mesmas pistas), por isso no fim o tabuleiro
 // roda e passa a ser o isométrico de crossing.js sem nada mudar de sítio.

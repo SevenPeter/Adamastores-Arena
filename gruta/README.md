@@ -206,7 +206,6 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
 | 1 | 3 cores chapadas: preto, branco e vermelho | Uma raquete, 3 golos |
 | 2 | Pixel art simples, sem brilhos | Uma raquete com olho, 4 golos |
 | 3 | Néon, já dentro da gruta | Um Trovejante com uma barreira, 5 golos |
-| Fim | A gruta completa, onde te oferecem um corpo | |
 
 - Cada golo arranca um bocado ao inimigo, que fica mais pequeno. A bola acelera a cada toque, e o ângulo depende do sítio
   da raquete onde bate.
@@ -217,16 +216,35 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
   modificadores.
 - Os inimigos (golos, velocidade, erro) afinam-se na tabela `FOES` e os textos em `INTRO` e `AFTER`, em `story.js`.
 
-### Capítulo 2: a grelha
+### Capítulo 2: a muralha (níveis 4-6)
 
-- No fim das raquetes: **"WOULD YOU LIKE TO BE GIVEN A BODY?"**. Com sim, a raquete vira o Adamastor que escolheste e
-  escolhes a cor do corpo (fica até ao fim da história). Com não, avisam-te que sem corpo não sais dali, e só há sim.
-- Depois atravessas uma grelha quadrada vista de cima, casa a casa e **sem arma**, em 3 níveis (2, 3 e 3 travessias).
+A raquete roda, assenta no fundo do ecrã e joga-se a partir daí. Ainda não há armas nem modificadores.
+
+- Cada bloco partido larga uma **bola pequena** que vem na tua direção. Se a apanhares salta e parte mais blocos; se cair não faz mal.
+  Só se perde uma vida quando cai a **bola principal** (a grande, com contorno).
+- No nível 6 está o **olho**: cada golpe troca um bocado dele por 0s e 1s. Os raios dele não matam, só encurtam a barra uns segundos.
+- No fim a barra volta a ser uma linha no centro, tem fome, e entre zeros e uns nasce-lhe uma cabeça (cena `grow`, em `birth.js`).
+
+### Capítulo 3: esconder-se entre os blocos (níveis 7-9)
+
+- És a peça que nasceu da linha: 4 blocos e mais um na cabeça. Vais caindo num monte de blocos com um buraco com a tua forma. Encaixa-te
+  nele e pareces só mais um. Depois passa a luz: se não estiveres no buraco certo, veem-te e perdes uma vida.
+- A partir do nível 8 o buraco pode vir deitado, há buracos que enganam, e luzes que procuram enquanto cais (a barra vermelha em cima
+  mostra a suspeita).
+- Quem procura tem frases próprias ("Where is it?", "Are we sure it broke free?"), em `LINES`, em `blocks.js`.
+- `A`/`D` ou `←`/`→` andam, `W`, `↑` ou `Espaço` roda, `S` ou `↓` cai mais depressa. No telemóvel, arrastar para cima roda.
+
+**A pergunta do corpo** (cena `body`, em `birth.js`): "WOULD YOU LIKE TO BE GIVEN A BODY?". Com sim, o corpo cresce a partir da peça e
+escolhes a cor (fica até ao fim da história). Com não, o ecrã enche-se de erros e o botão vai desaparecendo até só haver sim.
+
+### Capítulo 4: a grelha (níveis 10-12)
+
+- Atravessas uma grelha quadrada vista de cima, casa a casa e **sem arma**, em 3 níveis (2, 3 e 3 travessias).
   Os gráficos voltam a começar em cores chapadas e melhoram a cada nível.
 - No fim o tabuleiro **roda e passa a ser o isométrico** do Crossing mode.
 - WASD ou setas, analógico ou D-pad, ou qualquer dos dois joysticks no telemóvel.
 
-### Capítulo 3: Crossing com arma
+### Capítulo 5: Crossing com arma (níveis 13-15)
 
 - **"WOULD YOU LIKE A WEAPON TO DESTROY YOUR ENEMIES?"** Com sim, é o Crossing mode normal, com modificadores, durante
   3 níveis. Com não, jogas o nível seguinte a fugir, sem portão nem modificador, e voltam a perguntar no fim dele.
@@ -235,31 +253,30 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
   modificadores as mesmas palavras aparecem de vez em quando ao fundo. As palavras e os tempos estão em `mind.js`.
 - Quem chega ao fim do 3.º nível sem arma já só tem respostas que dizem sim: os capítulos seguintes precisam dela.
 
-### Capítulos 4 a 9: outros jogos antigos
+### Capítulos 6 a 10: outros jogos antigos
 
 Cada capítulo tem 3 níveis e recomeça em gráficos simples até ao néon. Entre níveis escolhes um modificador, e no fim de
 cada capítulo a escolha é de **modificadores grandes**.
 
 | Capítulo | Níveis | O jogo | O que o complica |
 |---|---|---|---|
-| 4. Serpente | 10-12 | Come 15, 22 e 30 inimigos; cada um deixa-te mais comprido. Sais por um lado e entras pelo outro | Guardas que matam ao toque, paredes, a tua própria cauda, e raios a partir do nível 11 (a cauda para-os). Um guarda morto a tiro deixa um núcleo que vale por dois |
-| 5. Labirinto | 13-15 | Apaga todos os pontos da rede | 3 ou 4 guardas atrás de ti. Os 4 nós grandes ligam a arma uns segundos: aí são eles que fogem, e apanha-los a tiro ou à mão |
-| 6. Órbita | 16-18 | Flutuas com inércia e desfazes os destroços, que se partem em dois. Usas a arma do teu Adamastor, em qualquer ângulo | Naves a partir do nível 17. No 18 só conta destruir o **núcleo** |
-| 7. Muralha | 19-21 | Há uma parede à volta do céu. Um escudo por cima da cabeça devolve a bola, e também disparas; a bola tira 3 de vida | Se a bola cair perdes uma vida. Voadores a partir do nível 20. No 21 só conta fechar o **olho** |
-| 8. Cidade | 22-24 | És um gigante: andas pelos prédios dentro e eles desfazem-se. Saltar faz tremer o chão | Tanques e voadores. Só os raios te magoam |
-| 9. Enxame | 25-27 | Os invasores somos nós: mexes um enxame inteiro, que dispara para baixo | Cada raio leva um de nós; cada defensor destruído junta-se a nós. No 27 está o último canhão deles |
+| 6. Serpente | 16-18 | Come 15, 22 e 30 inimigos; cada um deixa-te mais comprido. Sais por um lado e entras pelo outro | Guardas que matam ao toque, paredes, a tua própria cauda, e raios a partir do nível 17 (a cauda para-os). Um guarda morto a tiro deixa um núcleo que vale por dois |
+| 7. Labirinto | 19-21 | Apaga todos os pontos da rede | 3 ou 4 guardas atrás de ti. Os 4 nós grandes ligam a arma uns segundos: aí são eles que fogem, e apanha-los a tiro ou à mão |
+| 8. Órbita | 22-24 | Flutuas com inércia e desfazes os destroços, que se partem em dois. Usas a arma do teu Adamastor, em qualquer ângulo | Naves a partir do nível 23. No 24 só conta destruir o **núcleo** |
+| 9. Cidade | 25-27 | És um gigante: andas pelos prédios dentro e eles desfazem-se. Saltar faz tremer o chão | Tanques e voadores. Só os raios te magoam |
+| 10. Enxame | 28-30 | Os invasores somos nós: mexes um enxame inteiro, que dispara para baixo | Cada raio leva um de nós; cada defensor destruído junta-se a nós. No 30 está o último canhão deles |
 
-- Disparar atrasa a serpente, a muralha e o enxame, e para-te nos outros (menos com o **Rambo!**). Todos os modificadores funcionam em todos; na
+- Disparar atrasa a serpente e o enxame, e para-te nos outros (menos com o **Rambo!**). Todos os modificadores funcionam em todos; na
   Órbita não há paredes, por isso o Ricochete dá mais alcance aos tiros.
 - Teclado: `WASD` anda, setas disparam, `Espaço` dispara em frente. Comando: os dois analógicos. Telemóvel: os dois joysticks.
 - Depois do último nível aparece "TO BE CONTINUED".
 
-**Afinar ou tirar um capítulo:** a dificuldade está na tabela `LEVELS` no topo de cada ficheiro (`snake.js`, `maze.js`, `space.js`, `wall.js`, `city.js`, `swarm.js`). Para tirar
-um, apaga a linha dele em `CHAPTERS` (`story.js`) e o `<script>` em `index.html`; os outros, o final e o modo dev acertam-se sozinhos.
+**Afinar ou tirar um capítulo:** a dificuldade está na tabela `LEVELS` no topo de cada ficheiro (`snake.js`, `maze.js`, `space.js`, `city.js`, `swarm.js`). Para tirar
+um destes, apaga a linha dele em `CHAPTERS` (`story.js`) e o `<script>` em `index.html`; os outros, o final e o modo dev acertam-se sozinhos.
 
 ### As conversas entre jogos
 
-Sempre que o jogo muda, a personagem fala sozinha num ecrã escuro: uma parte duvida ("Must we keep going, rend all this flesh?") e a
+Desde que tem corpo, sempre que o jogo muda a personagem fala sozinha num ecrã escuro: uma parte duvida ("Must we keep going, rend all this flesh?") e a
 outra tem fome ("YES"). Começa em "eu" e acaba em "nós", e há mais uma sombra atrás dela por cada jogo passado. Um toque mostra o texto
 todo, outro passa à frente. As conversas estão em `SCENES`, em `doubt.js`, uma por jogo que vem a seguir.
 
@@ -278,16 +295,18 @@ run.js        a partida (classe Run): vidas, pontos, nível, modificadores, arma
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 mind.js       as palavras da história: a visão que acaba em "GROW" e o fundo dos modificadores
-flat.js       a grelha vista de cima do modo história (capítulo 2) e a rotação para o isométrico
+flat.js       a grelha vista de cima do modo história (capítulo 4) e a rotação para o isométrico
 voices.js     as frases dos inimigos na história
-chapter.js    o que é igual nos capítulos 4 a 9: textos, vidas, morrer, limpar o nível, trocar de gráficos
-arms.js       armas e modificadores para campos vistos de cima (capítulos 4 a 9)
-snake.js      capítulo 4: a serpente
-maze.js       capítulo 5: o labirinto
-space.js      capítulo 6: destroços em órbita e o núcleo
-wall.js       capítulo 7: a muralha
-city.js       capítulo 8: o gigante na cidade
-swarm.js      capítulo 9: o enxame
+chapter.js    o que é igual nos capítulos 2, 3 e 6 a 10: textos, vidas, morrer, limpar o nível, trocar de gráficos
+arms.js       armas e modificadores para campos vistos de cima (capítulos 6 a 10)
+blocks.js     capítulo 3: esconder-se entre os blocos
+birth.js      as cenas em que nasce a cabeça e depois o corpo
+snake.js      capítulo 6: a serpente
+maze.js       capítulo 7: o labirinto
+space.js      capítulo 8: destroços em órbita e o núcleo
+wall.js       capítulo 2: a muralha
+city.js       capítulo 9: o gigante na cidade
+swarm.js      capítulo 10: o enxame
 doubt.js      as conversas da personagem consigo própria entre jogos
 story.js      o modo história: quem liga os capítulos, as perguntas e o capítulo 1 (raquetes)
 ```
@@ -313,7 +332,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha, 7-9 o Crossing, 10-12 a serpente, 13-15 o labirinto, 16-18 a órbita, 19-21 a muralha, 22-24 a cidade e 25-27 o enxame. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 os blocos, 10-12 a grelha, 13-15 o Crossing, 16-18 a serpente, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7 e o 10 começam pela cena que lá leva. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).

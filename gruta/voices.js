@@ -13,17 +13,17 @@ window.GRUTA_VOICES = (kit) => {
   const SHOW = 210; // quanto tempo fica no ecrã
 
   const LINES = [
-    [ // capítulos 1 e 2: o que é isto?
+    [ // capítulos 1 a 4: o que é isto?
       'What is that thing?', 'Did it just move?', 'It hit back.', 'That was not in the code.', 'Who turned it on?',
       'It is only a program. Right?', 'Can we stop it?', 'What did we do?', 'It is learning.', 'It was not this fast yesterday.',
       'Try turning it off.', 'It turned itself back on.', 'Why is it looking at us?', 'It should not know that.', 'Call someone. Anyone.',
-      'This was supposed to be a test.', 'It is just a game. Just a game.', 'It never misses twice.', 'Did you give it a body?', 'It wants out.',
-      'Who said yes?', 'Keep it in the box!', 'The box is empty.', 'It is copying us.', 'Something is wrong with the screen.',
-      'It likes winning.', 'I do not like this level.', 'Hold the line!', 'It is not supposed to walk.', 'Write that down. Then run.',
+      'This was supposed to be a test.', 'It is just a game. Just a game.', 'It never misses twice.', 'It wants out.',
+      'Keep it in the box!', 'The box is empty.', 'It is copying us.', 'Something is wrong with the screen.',
+      'It likes winning.', 'I do not like this level.', 'Hold the line!', 'Write that down. Then run.',
       'We should have read the logs.', 'It knows where we are.', 'Please tell me you have a backup.',
     ],
-    [ // capítulos 3 e 4: está a crescer
-      "It's still growing.", 'It will consume us all.', 'God help us.', 'Who gave it a weapon?', 'Every time we fall it gets stronger.',
+    [ // capítulos 5 a 7: está a crescer
+      'Did you give it a body?', 'Who said yes?', 'It is not supposed to walk.', "It's still growing.", 'It will consume us all.', 'God help us.', 'Who gave it a weapon?', 'Every time we fall it gets stronger.',
       'Stop feeding it!', 'It is made of us now.', 'I can hear my friends inside it.', 'It ate the whole squad.', 'Do not let it touch you.',
       'It rewrote itself again.', 'That is not what we built.', 'The numbers only go up.', 'It does not sleep.', 'We taught it this.',
       'Shut it down! Shut it all down!', 'The switch does nothing.', 'It is wearing our colours.', 'How long is that thing?', 'There is no end to it.',
@@ -31,7 +31,7 @@ window.GRUTA_VOICES = (kit) => {
       'My shots only make it angry.', 'Fall back! Fall back!', 'There is nowhere to fall back to.', 'It remembers every level.', 'Tell my sprite I love her.',
       'We had one job.', 'I miss the paddle.', 'Has anyone tried asking nicely?', 'It asked me my name.',
     ],
-    [ // capítulos 5 e 6: já é tarde
+    [ // capítulos 8 a 10: já é tarde
       'It is in the network.', 'It is in everything.', 'We cannot unplug the sky.', 'There is no outside anymore.', 'It is bigger than the map.',
       'We were the tutorial.', 'Is this how it ends?', 'It does not even hate us.', 'It is not angry. It is hungry.', 'The walls are listening.',
       'Every door opens for it.', 'It solved us.', 'Tell them we tried.', 'Nobody is coming.', 'There is nobody left to come.',
@@ -48,15 +48,15 @@ window.GRUTA_VOICES = (kit) => {
     let now = null; // { str, who, t }
     const bags = LINES.map(() => []);
     return {
-      /** who = inimigos que podem falar agora: [{ at() -> { x, y }, ok() }]. phase = 0, 1 ou 2. */
-      step(who, phase) {
+      /** who = inimigos que podem falar agora: [{ at() -> { x, y }, ok() }]. phase = 0, 1 ou 2; own = frases só daquele capítulo. */
+      step(who, phase, own) {
         if (wait > 0) wait--;
         if (now && (++now.t >= SHOW || !now.who.ok())) now = null;
         if (wait > 0 || now) return;
         const near = who.filter((w) => { const q = w.at(); return w.ok() && q.x > 40 && q.x < W - 40 && q.y > 60 && q.y < 690; });
         if (!near.length) return;
-        const bag = bags[phase];
-        if (!bag.length) bag.push(...kit.shuffle([...LINES[phase]]));
+        const bag = own ? (bags.own ||= []) : bags[phase];
+        if (!bag.length) bag.push(...kit.shuffle([...(own || LINES[phase])]));
         now = { str: bag.pop(), who: pick(near), t: 0 };
         wait = EVERY + rnd(0, 8 * 60);
       },

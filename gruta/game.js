@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.24'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.25'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -146,6 +146,12 @@
     score: [700, 1100, 0.3, 'square', 0.07],
     miss: [220, 90, 0.4, 'square', 0.08],
     power: [120, 1600, 0.9, 'sawtooth', 0.07],
+    heart: [70, 38, 0.16, 'sine', 0.3],
+    bone: [1100, 70, 0.09, 'square', 0.12],
+    bone2: [160, 1500, 0.07, 'sawtooth', 0.1],
+    flesh: [95, 28, 0.55, 'sawtooth', 0.2],
+    squish: [260, 60, 0.12, 'triangle', 0.14],
+    error: [196, 185, 0.16, 'square', 0.07],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
