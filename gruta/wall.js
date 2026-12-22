@@ -2,6 +2,7 @@
 //
 // Ainda não há armas nem modificadores. Cada bloco partido (e cada golpe no olho) larga uma bola pequena que vem na nossa direção: se a
 // apanharmos salta e parte mais blocos, se cair não faz mal. Só se perde uma vida quando cai a bola principal.
+// Um monstro morto não trava a bola: desfaz-se em bolas pequenas, já nossas, que saem para todos os lados.
 // No 3.º nível está o olho que guarda a passagem: cada golpe troca um bocado dele por zeros e uns.
 
 window.GRUTA_MODES.wall = (kit) => {
@@ -26,16 +27,26 @@ window.GRUTA_MODES.wall = (kit) => {
   const SMALL_R = 6;
   const SMALL_MAX = 24;
   const SMALL_V = 5.5;
+  const SHARDS = 10; // bolas em que um monstro se desfaz
+  const SHARD_MAX = 44; // bolas pequenas no campo, contando com essas
+  const SHARD_V = 8;
+  const SAY_EVERY = 6 * 60; // tempo mínimo entre duas exclamações nossas
+  const SAY_CHANCE = 0.6;
+  const SAY_T = 120; // tempo que uma fica no ecrã
   const TURN = 85; // passos da raquete a rodar até ao fundo
   const CUT = 240; // tempo que a barra fica curta quando leva com um raio do olho
 
   /** hp = vida por fila (de cima para baixo); a bola tira 2, as pequenas 1. ball = velocidade; foes = voadores no caminho; eye = vida do olho. */
   const LEVELS = [
-    { hp: [2, 2, 1, 1, 1], ball: [7, 11], foes: 0, eye: 0 },
+    { hp: [2, 2, 1, 1, 1], ball: [7, 11], foes: 1, eye: 0 },
     { hp: [3, 3, 2, 2, 2, 1], ball: [7.5, 12], foes: 2, eye: 0 },
     { hp: [4, 4, 3, 3, 2, 2, 2, 2], ball: [7.5, 12], foes: 2, eye: 44 },
   ];
   const NEED = 0.8; // parte da muralha que chega para passar
+
+  /** O que dizemos ao desfazer um monstro. */
+  const CRIES = ['VULNERABILITY...', 'WEAKNESS', 'FLAW DETECTED', 'THEY COME APART', 'SO FRAGILE', 'EXPLOIT FOUND', 'USE THE PIECES', 'SOFT INSIDE', 'THEY CAN BREAK', 'NO DEFENSE'];
+  let cries = [];
 
   let S = {};
   const def = () => LEVELS[S.i];
@@ -44,7 +55,7 @@ window.GRUTA_MODES.wall = (kit) => {
 
   function setup(i) {
     const turning = i === 0 && !G.story.barDown;
-    S = { i, bricks: [], foes: [], bolts: [], balls: [], digits: [], eye: null, broken: 0, foeT: 200, intro: 0, from: turning ? G.story.carry || { x: 96, y: 348 } : null };
+    S = { i, bricks: [], foes: [], bolts: [], balls: [], digits: [], eye: null, broken: 0, foeT: 200, cry: null, cryT: 0, intro: 0, from: turning ? G.story.carry || { x: 96, y: 348 } : null };
     LEVELS[i].hp.forEach((hp, r) => {
       for (let c = 0; c < COLS; c++) {
         if (i === 1 && c % 5 === 2 && r > 1) continue; // fendas
@@ -93,6 +104,22 @@ window.GRUTA_MODES.wall = (kit) => {
     S.balls.push({ main: false, live: false, r: SMALL_R, x, y, vx: Math.cos(a), vy: Math.sin(a), v: SMALL_V, trail: [] });
   }
 
+  /** O monstro desfaz-se em bolas que já partem blocos, e às vezes dizemos o que descobrimos. */
+  function shatter(m) {
+    const from = rnd(0, Math.PI * 2);
+    for (let i = 0; i < SHARDS && S.balls.length <= SHARD_MAX; i++) {
+      const a = from + ((i + rnd(-0.25, 0.25)) / SHARDS) * Math.PI * 2;
+      S.balls.push({ main: false, live: true, r: SMALL_R, x: m.x, y: m.y, vx: Math.cos(a), vy: Math.sin(a), v: SHARD_V, trail: [] });
+    }
+    G.shake = Math.max(G.shake, 10);
+    rumble(0.4, 120);
+    if (S.cryT > 0 || Math.random() > SAY_CHANCE) return;
+    if (!cries.length) cries = kit.shuffle([...CRIES]);
+    S.cry = { str: cries.pop(), x: clamp(m.x, X0 + 230, X1 - 230), y: m.y + 40, t: 0 };
+    S.cryT = SAY_EVERY;
+    sfx('screech2');
+  }
+
   const gap = (m, x, y) => (m.hw ? Math.hypot(Math.max(0, Math.abs(m.x - x) - m.hw), Math.max(0, Math.abs(m.y - y) - m.hh)) : Math.hypot(m.x - x, m.y - y) - m.rad);
   const targets = () => [...S.bricks, ...S.foes, ...(S.eye ? [S.eye] : [])];
   /** As pequenas só batem nos blocos depois de saltarem na barra (live). */
@@ -122,6 +149,7 @@ window.GRUTA_MODES.wall = (kit) => {
       const hit = b.live && targets().find((m) => !m.dead && gap(m, b.x, b.y) < b.r);
       if (!hit) continue;
       hurt(hit, b);
+      if (hit.dead && !hit.hw && !hit.cells) continue; // monstro morto: a bola segue como se nada fosse
       if (hit.hw) { if (Math.abs(ox - hit.x) > hit.hw) b.vx = Math.sign(ox - hit.x) * Math.abs(b.vx); else b.vy = Math.sign(oy - hit.y || 1) * Math.abs(b.vy); } else {
         const d = Math.hypot(ox - hit.x, oy - hit.y) || 1; // redondo: sai na direção de onde bateu
         const nx = (ox - hit.x) / d;
@@ -161,6 +189,7 @@ window.GRUTA_MODES.wall = (kit) => {
       flashAt(m.x, m.y, m.color, 130, 12);
       sfx('popBig');
       kit.addScore(200, m.x, m.y - 20);
+      shatter(m);
     }
   }
 
@@ -189,7 +218,7 @@ window.GRUTA_MODES.wall = (kit) => {
     if (S.foes.length < def().foes && --S.foeT <= 0) {
       S.foeT = rnd(200, 340);
       const dir = pick([-1, 1]);
-      S.foes.push({ kind: pick(['big', 'small', 'medusa']), x: dir > 0 ? X0 - 40 : X1 + 40, y: rnd(370, 440), dir, t: rnd(0, 99), rad: 26, hp: 2, hitT: 0, color: '#a78bfa' });
+      S.foes.push({ kind: pick(['big', 'small', 'medusa']), x: dir > 0 ? X0 - 40 : X1 + 40, y: rnd(370, 440), dir, t: rnd(0, 99), rad: 26, hp: 2, hitT: 0, color: S.i ? '#a78bfa' : '#ff2e4d' });
     }
     for (const f of S.foes) { // não disparam: só se metem à frente da bola
       f.t++;
@@ -199,6 +228,8 @@ window.GRUTA_MODES.wall = (kit) => {
       if (f.x > X1 - 30) f.dir = -1;
       if (f.x < X0 + 30) f.dir = 1;
     }
+    if (S.cryT > 0) S.cryT--;
+    if (S.cry && ++S.cry.t >= SAY_T) S.cry = null;
     const e = S.eye;
     if (e) {
       if (e.hitT > 0) e.hitT--;
@@ -255,7 +286,12 @@ window.GRUTA_MODES.wall = (kit) => {
       if (o.hp <= o.max / 2) { box(L.bg, x + 28, y + 4, PX, 12); box(L.bg, x + 32, y + 12, 12, PX); box(L.bg, x + 44, y + 12, PX, 12); } // rachado
     }
     if (S.eye) drawEye(S.eye, L);
-    for (const f of S.foes) kit.drawFlyer({ ...f, hp: 1, shootT: 999 });
+    for (const f of S.foes) {
+      if (i) { kit.drawFlyer({ ...f, hp: 1, shootT: 999 }); continue; }
+      const flap = (f.t >> 3) & 1 ? 8 : -8; // só 3 cores: um quadrado com asas e olhos
+      box(f.color, f.x - 16, f.y - 16, 32, 32);
+      for (const s of [-1, 1]) { box(f.color, f.x + s * 24 - 8, f.y - 8 + flap, 16, 12); box('#000000', f.x + s * 8 - 4, f.y - 8, 8, 8); }
+    }
     S.bolts.forEach(kit.drawBolt);
     for (const d of S.digits) text(d.ch, d.x, d.y, 2, d.t & 4 ? '#ff3b5c' : '#ffffff', 'center', null);
 
@@ -265,6 +301,13 @@ window.GRUTA_MODES.wall = (kit) => {
       b.trail.forEach((q, n) => { ctx.globalAlpha = (n + 1) / 30; box(b.main ? color : '#fde047', q.x - b.r * 0.7, q.y - b.r * 0.7, b.r * 1.4, b.r * 1.4); });
       ctx.globalAlpha = 1;
       if (b.main) { box(i ? color : '#ff2e4d', b.x - b.r - PX, b.y - b.r - PX, 2 * (b.r + PX), 2 * (b.r + PX)); box('#ffffff', b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); } else box(b.live ? '#fde047' : '#9ca3af', b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+    }
+    if (S.cry) {
+      const c = S.cry;
+      const j = Math.max(0, 10 - c.t);
+      ctx.globalAlpha = clamp((SAY_T - c.t) / 40, 0, 1);
+      text(c.str, c.x + rnd(-j, j), c.y + rnd(-j, j), 4, color, 'center', L.bg);
+      ctx.globalAlpha = 1;
     }
     const p = G.player;
     if (p.dead) return;

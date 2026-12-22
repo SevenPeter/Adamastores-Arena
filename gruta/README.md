@@ -222,6 +222,8 @@ A raquete roda, assenta no fundo do ecrã e joga-se a partir daí. Ainda não h�
 
 - Cada bloco partido larga uma **bola pequena** que vem na tua direção. Se a apanhares salta e parte mais blocos; se cair não faz mal.
   Só se perde uma vida quando cai a **bola principal** (a grande, com contorno).
+- Os **monstros** que passam à frente não travam a bola: ela atravessa-os e eles desfazem-se em 10 bolas pequenas, para todos os lados, que
+  já partem blocos. De vez em quando dizemos o que descobrimos ("VULNERABILITY...", "WEAKNESS"). As frases estão em `CRIES`, em `wall.js`.
 - No nível 6 está o **olho**: cada golpe troca um bocado dele por 0s e 1s. Os raios dele não matam, só encurtam a barra uns segundos.
 - No fim há uma cena (`evade`, em `birth.js`): duas luzes procuram a barra, ela finge que é só uma barra, e escapa. "EVADED DETECTION... FOR NOW".
   Percebe que a vão caçar e parte-se em três pedaços, que são a serpente.
