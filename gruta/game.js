@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.19'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.20'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -139,6 +139,13 @@
     screech: [1300, 2600, 0.5, 'sawtooth', 0.07],
     screech2: [2400, 900, 0.45, 'square', 0.05],
     egg: [600, 250, 0.12, 'triangle', 0.06],
+    // modo história: bips secos
+    paddle: [480, 470, 0.07, 'square', 0.06],
+    paddle2: [360, 350, 0.07, 'square', 0.06],
+    wall: [240, 235, 0.04, 'square', 0.05],
+    score: [700, 1100, 0.3, 'square', 0.07],
+    miss: [220, 90, 0.4, 'square', 0.08],
+    power: [120, 1600, 0.9, 'sawtooth', 0.07],
   };
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
@@ -191,6 +198,10 @@
   const MOVE4 = ['mu', 'right', 'md', 'left'];
   const FIRE4 = ['gu', 'gr', 'gd', 'gl'];
   const gridPlay = () => !!mode && mode.grid && G.scene === 'play' && !G.paused && !G.pick;
+  // Modos na vertical (mode.vertical): só se anda para cima e para baixo (mu/md), com o analógico a
+  // dar a velocidade ou, no telemóvel, atrás do dedo.
+  const verticalPlay = () => !!mode && mode.vertical && G.scene === 'play' && !G.paused && !G.pick;
+  let stickY = 0; // -1 cima .. 1 baixo
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
@@ -213,7 +224,7 @@
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   /** Estado do ecrã tátil (preenchido pelos botões HTML). */
-  const touch = { held: new Set(), tapped: new Set() };
+  const touch = { held: new Set(), tapped: new Set(), y: null }; // y = altura do dedo (modos na vertical)
 
   let cur = {};
   let prev = {};
@@ -222,6 +233,7 @@
 
   function poll() {
     const s = {};
+    stickY = 0;
     const tapNow = tapped;
     tapped = new Set();
     for (const a of ACTIONS) s[a] = KEYMAP[a].some((k) => keys[k] || tapNow.has(k));
@@ -240,6 +252,15 @@
         if ([4, 5, 6, 7].some(btn)) s.gf = true;
         if (btn(9)) s.pause = true;
         if (gp.buttons.some((b) => b && b.pressed) || Math.abs(ax) > 0.5) { usingPad = true; ensureAudio(); }
+        continue;
+      }
+      if (verticalPlay()) {
+        for (const y of [gp.axes[1] || 0, gp.axes[3] || 0]) if (Math.abs(y) > 0.2 && Math.abs(y) > Math.abs(stickY)) stickY = y;
+        if (btn(12)) s.mu = true;
+        if (btn(13)) s.md = true;
+        if (btn(0)) s.ok = true;
+        if (btn(9)) s.pause = true;
+        if (gp.buttons.some((b) => b && b.pressed) || stickY) { usingPad = true; ensureAudio(); }
         continue;
       }
       if (ax < -0.4 || btn(14)) s.left = true;
@@ -375,6 +396,11 @@
       acts = list;
     };
     const update = (x, y) => {
+      if (verticalPlay()) {
+        const r = canvas.getBoundingClientRect();
+        touch.y = ((y - r.top) / r.height) * H;
+        return;
+      }
       let dx = x - ox;
       let dy = y - oy;
       const d = Math.hypot(dx, dy);
@@ -405,13 +431,14 @@
     const end = (e) => {
       if (e.pointerId !== id) return;
       id = null;
+      touch.y = null;
       set([]);
       knob.style.transform = '';
       base.classList.remove('on');
     };
     zone.addEventListener('pointerup', end);
     zone.addEventListener('pointercancel', end);
-    sticks.push(() => { id = null; set([]); knob.style.transform = ''; base.classList.remove('on'); });
+    sticks.push(() => { id = null; touch.y = null; set([]); knob.style.transform = ''; base.classList.remove('on'); });
   }
   const sticks = [];
 
@@ -442,6 +469,7 @@
   }
   function syncTouch() {
     const show = touchOn && G.scene === 'play' && !G.paused && !G.pick;
+    touchRoot.classList.toggle('slide', !!mode && !!mode.vertical);
     if (touchRoot.classList.contains('show') !== show) {
       touchRoot.classList.toggle('show', show);
       if (!show) releaseTouch();
@@ -468,6 +496,8 @@
   // Um modo é um objeto com o seu campo. Contrato:
   //   id, name            identificação (o recorde de cada modo fica guardado à parte)
   //   grid                true = anda-se em 4 direções (muda a leitura do analógico e do joystick tátil)
+  //   vertical            true = só se anda para cima e para baixo (mu/md, analógico ou dedo)
+  //   ownHud              true = o modo desenha o ecrã todo (sem barra do topo nem "NÍVEL N")
   //   weapon()            arma da mão principal
   //   enter() / exit()    montar o campo a partir de G.run / arrumar a casa
   //   step() / draw()     um passo de jogo / desenhar a cena (sem HUD nem menus)
@@ -478,6 +508,7 @@
   //   onCard(c)           um modificador acabado de escolher precisa de algo no campo (ex.: Torreta)
   //   startAnte()         "Aumentar a parada"; anteText = o que muda
   //   progress()          { k: 0..1, label } da barra do nível
+  //   help(touch)         linhas de ajuda no menu; blurb = { name, desc } em vez da arma
   const MODES = {};
   let mode = null;
   const bestKey = (id) => (id === 'cave' ? 'best' : `best.${id}`);
@@ -554,6 +585,8 @@
     document.body.classList.remove('ante');
     G.camZ = 1;
     G.boss = null;
+    G.cut = null; // saiu-se a meio da cena do Gopher
+    G.hintT = 0;
   }
 
   MODES.cave = {
@@ -2606,8 +2639,9 @@
   // ==================================================================== menus
   // Botões por baixo dos heróis: um por modo de jogo
   const MODE_BTNS = [
-    { id: 'cave', label: 'JOGAR', x: 340, y: 596, w: 288, h: 60 },
-    { id: 'crossing', label: 'CROSSING MODE', x: 652, y: 596, w: 288, h: 60 },
+    { id: 'story', label: 'STORY MODE', x: 184, y: 596, w: 288, h: 60 },
+    { id: 'cave', label: 'JOGAR', x: 496, y: 596, w: 288, h: 60 },
+    { id: 'crossing', label: 'CROSSING MODE', x: 808, y: 596, w: 288, h: 60 },
   ];
   const BTN_RESUME = { x: 496, y: 340, w: 288, h: 56 };
   const BTN_QUIT = { x: 496, y: 412, w: 288, h: 56 };
@@ -2621,22 +2655,24 @@
   const DEV_BOSS_LEVELS = [null, [5, 25], [10, 20, 30], [15, 35]]; // níveis onde cada chefe aparece
   const DEV_ROWS = ['mode', 'level', 'ante', 'boss', 'play'];
   /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
+  const devMode = (d) => MODES[MODE_BTNS[d.mode].id];
   function devFix(d) {
+    if (devMode(d).levels) d.ante = 0;
     const lo = d.ante ? 5 : 1;
-    d.level = clamp(d.level, lo, 35);
+    d.level = clamp(d.level, lo, devMode(d).levels || 35);
     const ls = DEV_BOSS_LEVELS[d.boss];
     if (ls) d.level = ls.reduce((a, L) => (Math.abs(L - d.level) < Math.abs(a - d.level) ? L : a), ls[0]); // o nível do chefe mais perto
   }
   function devStep(d, dir) {
     const r = DEV_ROWS[d.row];
-    if (r === 'mode') { d.mode = d.mode ? 0 : 1; d.boss = 0; }
+    if (r === 'mode') { d.mode = (d.mode + MODE_BTNS.length + dir) % MODE_BTNS.length; d.boss = 0; }
     if (r === 'level') {
       const ls = DEV_BOSS_LEVELS[d.boss];
       if (ls) d.level = ls[(ls.indexOf(d.level) + ls.length + dir) % ls.length];
       else d.level += dir;
     }
     if (r === 'ante') d.ante = d.ante ? 0 : 1;
-    if (r === 'boss' && !d.mode) d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
+    if (r === 'boss' && devMode(d).id === 'cave') d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
     devFix(d);
     sfx('select');
   }
@@ -2669,14 +2705,16 @@
     sfx('level');
     newGame(MODE_BTNS[d.mode].id);
     G.devRun = true;
+    if (mode.levels) { G.level = d.level; mode.nextLevel(); return; } // história: sem modificadores
+    const cave = mode.id === 'cave';
     for (let L = 1; L < d.level; L++) {
       const cards = dealCards((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
       if (cards.length) applyCard(pick(cards));
     }
     G.level = d.level;
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
-    if (d.mode) mode.nextLevel();
-    if (d.ante && d.mode) mode.startAnte();
+    if (!cave) mode.nextLevel();
+    if (d.ante && !cave) mode.startAnte();
     else if (d.ante) { G.cut = null; endAnte(); G.hintT = 300; }
     if (d.boss) { G.levelKills = levelQuota(G.level); G.flyerT = G.runnerT = 9999; } // o chefe entra logo
   }
@@ -2686,7 +2724,7 @@
     if (pressed('left') || pressed('fl')) { G.hero = (G.hero + HEROES.length - 1) % HEROES.length; sfx('select'); }
     if (pressed('right') || pressed('fr')) { G.hero = (G.hero + 1) % HEROES.length; sfx('select'); }
     let start = pressed('ok');
-    if (!start && (pressed('up') || pressed('down'))) { G.modeSel = (G.modeSel + 1) % MODE_BTNS.length; sfx('select'); }
+    if (!start && (pressed('up') || pressed('down'))) { G.modeSel = (G.modeSel + (pressed('up') ? MODE_BTNS.length - 1 : 1)) % MODE_BTNS.length; sfx('select'); }
     for (const c of clicks) {
       HEROES.forEach((h, i) => { if (hit(c, heroCard(i))) { G.hero = i; sfx('select'); } });
       MODE_BTNS.forEach((b, i) => { if (hit(c, b)) { G.modeSel = i; start = true; } });
@@ -3859,8 +3897,8 @@
   function drawPlay() {
     mode.draw();
     if (G.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${G.flash / 25})`; ctx.fillRect(0, 0, W, H); }
-    drawHud();
-    if (G.banner && G.banner.t > 0) {
+    if (!mode.ownHud) drawHud();
+    if (!mode.ownHud && G.banner && G.banner.t > 0) {
       ctx.globalAlpha = clamp(G.banner.t / 30, 0, 1);
       text(G.banner.text, W / 2, 220, 8, '#67e8f9', 'center', '#1e1240');
       ctx.globalAlpha = 1;
@@ -4060,7 +4098,7 @@
       mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
       level: [`NÍVEL INICIAL`, String(d.level)],
       ante: ['PARADA AUMENTADA', d.ante ? 'SIM' : 'NÃO'],
-      boss: ['CHEFE', d.mode ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
+      boss: ['CHEFE', devMode(d).id !== 'cave' ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
       play: ['JOGAR', ''],
     };
     DEV_ROWS.forEach((r, i) => {
@@ -4115,8 +4153,9 @@
     const hero = HEROES[G.hero];
     const sel = MODE_BTNS[G.modeSel].id;
     const wpn = sel === 'cave' ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
-    text(`ARMA: ${wpn.name}`, W / 2, 496, 3, hero.color, 'center');
-    text(wpn.desc, W / 2, 528, 2, '#e2e8f0', 'center');
+    const blurb = MODES[sel].blurb || { name: `ARMA: ${wpn.name}`, desc: wpn.desc };
+    text(blurb.name, W / 2, 496, 3, hero.color, 'center');
+    text(blurb.desc, W / 2, 528, 2, '#e2e8f0', 'center');
 
     // controlos
     const lines = sel !== 'cave' ? MODES[sel].help(touchOn) : touchOn
@@ -4165,7 +4204,8 @@
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
-    drawParts, drawTexts, bloomShots, shakeScreen,
+    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle,
+    steer: () => ({ stick: stickY, touchY: touch.y }), clicked: () => clicks.length > 0,
   };
   for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }
   G.modeSel = Math.max(0, MODE_BTNS.findIndex((b) => b.id === store.get('mode', 'cave')));

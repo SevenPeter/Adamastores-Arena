@@ -191,12 +191,34 @@ Tabuleiro isométrico de 11 × 11 casas: andas casa a casa e todos usam a Pistol
 
 "Cima" no tabuleiro é a diagonal cima-direita do ecrã; nos primeiros segundos as casas à tua volta mostram as teclas.
 
+## Modo história
+
+Botão **STORY MODE** no menu inicial. O capítulo 1 é um jogo de raquetes com 3 níveis: "DESTROY THE ENEMY" aparece, e
+quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder dele, e o poder são os gráficos:
+
+| Nível | Gráficos | Inimigo |
+|---|---|---|
+| 1 | 3 cores chapadas: preto, branco e vermelho | Uma raquete, 3 golos |
+| 2 | Pixel art simples, sem brilhos | Uma raquete com olho, 4 golos |
+| 3 | Néon, já dentro da gruta | Um Trovejante com uma barreira, 5 golos |
+| Fim | A gruta completa: a tua raquete vira o Adamastor que escolheste | |
+
+- Cada golo arranca um bocado ao inimigo, que fica mais pequeno. A bola acelera a cada toque, e o ângulo depende do sítio
+  da raquete onde bate.
+- Se deixares passar 3 bolas repetes só esse nível.
+- Teclado: `W`/`S` ou `↑`/`↓`. Comando: analógico ou D-pad. Telemóvel: a raquete vai atrás do dedo.
+- Usa a mesma partida dos outros modos. Já contam aqui: Tiros Rápidos (a bola volta mais depressa para o inimigo),
+  Balas Gordas (bola maior), Gelo Eterno (inimigo mais lento) e Escudo de Faíscas (aguenta 1 golo). O capítulo começa sem
+  modificadores.
+- Os inimigos (golos, velocidade, erro) afinam-se na tabela `FOES` e os textos em `INTRO` e `AFTER`, em `story.js`.
+
 ## Estrutura do código
 
 ```
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
+story.js      o modo história: capítulo 1 (raquetes) e as fases dos gráficos
 ```
 
 Um modificador novo define-se uma vez em `run.js`; cada modo lê-o com `run.count('...')` ou `run.has('...')`.
@@ -220,7 +242,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Gruta ou Crossing (no Crossing não há chefe).
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story o nível vai de 1 a 3).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
 - **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 25), Rex Laser (nível 10, 20 ou 30) ou Mestre das Luzes (nível 15 ou 35). O chefe entra logo.
