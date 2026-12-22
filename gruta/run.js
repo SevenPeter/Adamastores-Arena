@@ -105,7 +105,12 @@ window.GRUTA_CORE = (() => {
       this.mon = { speed: 0, hp: 0, dmg: 0 }; // reforços dos monstros comprados com rerolls
       this.bossReward = false; // a próxima escolha é de modificadores grandes
       this.devRun = false;
+      this.bodyColor = null; // cor do corpo escolhida na história (null = a do Adamastor)
+      this.armed = true; // false: ainda não aceitou a arma (história)
     }
+
+    /** O Adamastor escolhido, com a cor de corpo desta partida. */
+    look() { return this.bodyColor ? { ...HEROES[this.hero], color: this.bodyColor } : HEROES[this.hero]; }
 
     // ---- o que cada modificador vale (igual em todos os modos)
     count(k) { return this.mods[k] || 0; }

@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.20'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.21'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -195,12 +195,15 @@
     const a = (Math.atan2(-dy, dx) * 180) / Math.PI;
     return a > 10 && a <= 100 ? 0 : a > -80 && a <= 10 ? 1 : a > -170 && a <= -80 ? 2 : 3;
   }
+  /** O mesmo para grelhas vistas de cima (mode.grid === 'square'). */
+  const squareSector = (dx, dy) => (Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 0 : 2) : dx > 0 ? 1 : 3);
+  const sector = (dx, dy) => (mode.grid === 'square' ? squareSector : isoSector)(dx, dy);
   const MOVE4 = ['mu', 'right', 'md', 'left'];
   const FIRE4 = ['gu', 'gr', 'gd', 'gl'];
-  const gridPlay = () => !!mode && mode.grid && G.scene === 'play' && !G.paused && !G.pick;
+  const gridPlay = () => !!mode && mode.grid && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
   // Modos na vertical (mode.vertical): só se anda para cima e para baixo (mu/md), com o analógico a
   // dar a velocidade ou, no telemóvel, atrás do dedo.
-  const verticalPlay = () => !!mode && mode.vertical && G.scene === 'play' && !G.paused && !G.pick;
+  const verticalPlay = () => !!mode && mode.vertical && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
   let stickY = 0; // -1 cima .. 1 baixo
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
@@ -244,7 +247,7 @@
       const btn = (i) => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
       const ax = gp.axes[0] || 0;
       if (gridPlay()) {
-        const stick = (x, y, acts) => { if (Math.hypot(x, y) > 0.5) s[acts[isoSector(x, y)]] = true; };
+        const stick = (x, y, acts) => { if (Math.hypot(x, y) > 0.5) s[acts[sector(x, y)]] = true; };
         stick(ax, gp.axes[1] || 0, MOVE4);
         stick(gp.axes[2] || 0, gp.axes[3] || 0, FIRE4);
         [12, 15, 13, 14].forEach((b, i) => { if (btn(b)) s[MOVE4[i]] = true; });
@@ -406,7 +409,7 @@
       const d = Math.hypot(dx, dy);
       if (d > STICK_R) { dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      if (gridPlay()) { set(d < STICK_DEAD ? [] : [(kind === 'move' ? MOVE4 : FIRE4)[isoSector(dx, dy)]]); return; }
+      if (gridPlay()) { set(d < STICK_DEAD ? [] : [(kind === 'move' ? MOVE4 : FIRE4)[sector(dx, dy)]]); return; }
       if (kind === 'move') { set(dx < -STICK_DEAD ? ['left'] : dx > STICK_DEAD ? ['right'] : []); return; }
       if (d < STICK_DEAD) { set([]); return; }
       const down = dy > Math.abs(dx);
@@ -468,7 +471,8 @@
     setTouch(touchOn, false);
   }
   function syncTouch() {
-    const show = touchOn && G.scene === 'play' && !G.paused && !G.pick;
+    const show = touchOn && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
+    touchRoot.classList.toggle('nofire', !!mode && (!!mode.noGun || !G.run.armed));
     touchRoot.classList.toggle('slide', !!mode && !!mode.vertical);
     if (touchRoot.classList.contains('show') !== show) {
       touchRoot.classList.toggle('show', show);
@@ -483,6 +487,9 @@
     hero: clamp(+store.get('hero', 4) || 0, 0, HEROES.length - 1),
     best: 0, // recorde do modo atual (ver bestOf)
     paused: false,
+    story: null, // realizador do modo história (ver story.js); null nos outros modos
+    ask: null, // pergunta por cima do jogo: { step(), draw() }; enquanto estiver aberta o campo para
+    after: null, // o que fazer quando este passo acabar (ver later)
     modeSel: 0, // botão de modo escolhido no menu inicial
     run: null, // a partida: tudo o que passa de um modo para o outro
   };
@@ -495,7 +502,8 @@
   // ==================================================================== modos de jogo
   // Um modo é um objeto com o seu campo. Contrato:
   //   id, name            identificação (o recorde de cada modo fica guardado à parte)
-  //   grid                true = anda-se em 4 direções (muda a leitura do analógico e do joystick tátil)
+  //   grid                true = anda-se em 4 direções numa grelha isométrica; 'square' = numa grelha vista de cima
+  //   noGun               true = neste modo não se dispara
   //   vertical            true = só se anda para cima e para baixo (mu/md, analógico ou dedo)
   //   ownHud              true = o modo desenha o ecrã todo (sem barra do topo nem "NÍVEL N")
   //   weapon()            arma da mão principal
@@ -532,6 +540,9 @@
       paused: false,
       speedBlink: 0,
       pick: null,
+      story: null,
+      ask: null,
+      after: null,
       banner: { text: 'NÍVEL 1', t: 120 },
       shake: 0,
       flash: 0,
@@ -542,6 +553,7 @@
   }
   function toTitle() {
     G.scene = 'title';
+    G.story = G.ask = G.after = null;
     if (mode) mode.exit();
   }
 
@@ -1908,7 +1920,7 @@
   // ==================================================================== jogador
   /** Ponta da arma (onde nascem os tiros) para a direção dada.
    *  x/facing permitem usar a mesma conta para a segunda arma; len = comprimento da arma. */
-  function muzzle(dir, x = G.player.x, facing = G.player.facing, len = weaponOf(HEROES[G.hero]).len) {
+  function muzzle(dir, x = G.player.x, facing = G.player.facing, len = weaponOf(G.run.look()).len) {
     if (dir === 'up') return { x: x + facing * 4 * PX + PX / 2, y: GROUND - (22 + len) * PX, a: -Math.PI / 2 };
     if (dir === 'down') return { x: x + facing * 3 * PX + PX / 2, y: GROUND - (9 - len) * PX, a: Math.PI / 2 }; // depois de aumentar a parada
     const s = dir === 'left' ? -1 : 1;
@@ -1966,7 +1978,7 @@
 
   function fire(dir) {
     const p = G.player;
-    const hero = HEROES[G.hero];
+    const hero = G.run.look();
     const wpn = weaponOf(hero);
     if (hero.weapon === 'boomerang' && boomsOut() >= boomMax()) return;
     p.cool = G.run.cooldown(hero.weapon);
@@ -2013,7 +2025,7 @@
     G.flash = 10;
     sfx('die');
     rumble(1, 400);
-    const c = HEROES[G.hero].color;
+    const c = G.run.look().color;
     burst(x, y, [c, '#f8fafc', '#fde047'], 40, 8);
     flashAt(x, y, c, 260, 14);
     // pedaços do stickman a voar
@@ -2024,6 +2036,7 @@
 
   function respawn() {
     G.lives -= 1 + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
+    if (G.lives <= 0 && G.story) { G.story.retry(); return; } // na história repete-se só o nível
     if (G.lives <= 0) {
       G.scene = 'over';
       bossMusic.stop();
@@ -2402,6 +2415,7 @@
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
   const dealCards = (big) => G.run.dealCards(big, mode.weapon());
   function openPick() {
+    if (G.story && G.story.cleared()) return; // a história decide o que vem a seguir
     const big = G.run.bigNext();
     G.bossReward = false;
     const cards = dealCards(big);
@@ -2504,8 +2518,13 @@
     }
     if (G.cut) { updateCut(); updateFx(); if (G.shake > 0) G.shake--; return; }
     if (G.pick) { updatePick(); updateFx(); return; }
-    mode.step();
+    if (G.ask) { G.ask.step(); updateFx(); } else mode.step();
+    const f = G.after;
+    G.after = null;
+    if (f) f();
   }
+  /** Adia uma troca de modo ou uma pergunta para o fim do passo, quando já ninguém está a usar o campo. */
+  const later = (f) => { G.after = f; };
 
   /** Relógios comuns a todos os modos: velocidade dos monstros (+1% a cada 20 s). */
   function tickRun() {
@@ -2705,7 +2724,7 @@
     sfx('level');
     newGame(MODE_BTNS[d.mode].id);
     G.devRun = true;
-    if (mode.levels) { G.level = d.level; mode.nextLevel(); return; } // história: sem modificadores
+    if (mode.levels) { mode.startAt(d.level); return; } // história: sem modificadores
     const cave = mode.id === 'cave';
     for (let L = 1; L < d.level; L++) {
       const cards = dealCards((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
@@ -3485,7 +3504,7 @@
       ctx.fillStyle = '#ef4444'; at(0);
       return;
     }
-    const c = s.color || HEROES[G.hero].color;
+    const c = s.color || G.run.look().color;
     if (s.type === 'pellet') {
       ctx.fillStyle = c; at(1);
       ctx.fillStyle = '#ffffff'; at(0);
@@ -3510,7 +3529,7 @@
     const sy = uy / m;
     const gx = snap(bm.x);
     const gy = snap(bm.y);
-    for (const [size, col] of [[outer, bm.color || HEROES[G.hero].color], [inner, '#ffffff']]) {
+    for (const [size, col] of [[outer, bm.color || G.run.look().color], [inner, '#ffffff']]) {
       ctx.fillStyle = col;
       const o = size >> 1;
       const steps = bm.len ? (bm.len / PX) * m : 400; // len: comprimento no ecrã (sem ele vai até ao fim)
@@ -3726,7 +3745,7 @@
 
   /** Brilho dos tiros, lasers, raios e clarões (coordenadas do ecrã; igual em todos os modos). */
   function bloomShots(shots, beams, bolts) {
-    const c = HEROES[G.hero].color;
+    const c = G.run.look().color;
     const big = 1 + 0.25 * modN('fat');
     for (const s of shots) {
       const sc = s.color || c;
@@ -3852,7 +3871,7 @@
     G.beams.forEach(drawBeam);
 
     const p = G.player;
-    const hero = HEROES[G.hero];
+    const hero = G.run.look();
     const aim = p.aimT > 0 ? p.aim : null;
     if (!p.dead && !(p.inv > 0 && p.star <= 0 && (G.tick >> 2) % 2)) {
       const ready = hero.weapon !== 'boomerang' || boomsOut() < boomMax();
@@ -3907,6 +3926,7 @@
     if (G.cut) drawCut();
     else if (G.hintT > 0 && !G.pick) drawDownHint(clamp(G.hintT / 40, 0, 1));
     if (G.pick && !G.cut && !G.paused) drawPick();
+    if (G.ask) G.ask.draw();
     if (G.paused) drawPause();
   }
 
@@ -3953,7 +3973,7 @@
     const blink = G.speedBlink > 0 && (G.speedBlink >> 3) % 2;
     text(`VELOCIDADE +${pct}%`, W / 2 + 112, 18, 2, blink ? '#ffffff' : '#f472b6');
     // vidas: cabecinhas do herói em pixel art
-    const c = HEROES[G.hero].color;
+    const c = G.run.look().color;
     const n = Math.min(G.lives, 8);
     const right = W - (touchOn ? 112 : 36);
     for (let i = 0; i < n; i++) {
@@ -4204,8 +4224,8 @@
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
-    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle,
-    steer: () => ({ stick: stickY, touchY: touch.y }), clicked: () => clicks.length > 0,
+    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, MODES, enterMode, nextLevel, later, button, hit, clicks,
+    steer: () => ({ stick: stickY, touchY: touch.y }),
   };
   for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }
   G.modeSel = Math.max(0, MODE_BTNS.findIndex((b) => b.id === store.get('mode', 'cave')));

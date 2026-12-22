@@ -104,7 +104,7 @@ window.GRUTA_MODES.crossing = (kit) => {
     const k = 1 - p.hopT / HOP;
     return { c: p.fr.c + (p.c - p.fr.c) * k, r: p.fr.r + (p.r - p.fr.r) * k, z: Math.sin(k * Math.PI) * 18 };
   };
-  const gateOpen = () => S.kills >= diff().gate;
+  const gateOpen = () => !run().armed || S.kills >= diff().gate; // sem arma não há portão
 
   function hop(dir) {
     const p = G.player;
@@ -132,8 +132,8 @@ window.GRUTA_MODES.crossing = (kit) => {
   const FIRES = [['gu', 'up'], ['gd', 'down'], ['gl', 'left'], ['gr', 'right']];
   function stepPlayer() {
     const p = G.player;
-    const fire = FIRES.find(([a]) => held(a));
-    const want = fire ? fire[1] : held('gf') ? p.dir : null;
+    const fire = run().armed && FIRES.find(([a]) => held(a));
+    const want = !run().armed ? null : fire ? fire[1] : held('gf') ? p.dir : null;
     const free = !want || run().has('rambo'); // a disparar fica-se parado (só o Rambo! dispara a andar)
 
     const tap = MOVES.find(([a]) => pressed(a));
@@ -215,7 +215,7 @@ window.GRUTA_MODES.crossing = (kit) => {
     p.cool = run().cooldown(GUN);
     p.dir = p.aim = dir;
     p.aimT = Math.max(14, WEAPONS[GUN].cool);
-    shootFrom(GUN, dir, 'main', HEROES[G.hero].color);
+    shootFrom(GUN, dir, 'main', run().look().color);
   }
   /** Dupla Arma: há sempre 4 direções, por isso dispara sempre para o lado oposto. */
   function shootOff(dir) {
@@ -800,7 +800,7 @@ window.GRUTA_MODES.crossing = (kit) => {
     const q = pos();
     const s = iso(q.c, q.r, q.z);
     const [facing, aim] = POSE[p.dir];
-    kit.drawHero(s.x, s.y + PX, { ...HEROES[G.hero], weapon: GUN }, { facing, walk: p.walk, moving: p.hopT > 0, aim: p.aimT > 0 ? aim : null, off: run().offWeapon });
+    kit.drawHero(s.x, s.y + PX, { ...run().look(), weapon: run().armed ? GUN : null }, { facing, walk: p.walk, moving: p.hopT > 0, aim: p.aimT > 0 ? aim : null, off: run().offWeapon });
     if (G.shield) kit.drawShield(s.x, s.y - 46);
   }
 
@@ -813,7 +813,7 @@ window.GRUTA_MODES.crossing = (kit) => {
     drawWarnings();
     if (S.target) drawGate(); // o portão de cima fica atrás de tudo; o de baixo, à frente
     const me = pos();
-    if (!p.dead) fillTile(p.c, p.r, HEROES[G.hero].color, 0.28);
+    if (!p.dead) fillTile(p.c, p.r, run().look().color, 0.28);
     drawHints();
 
     // de trás para a frente
@@ -877,6 +877,8 @@ window.GRUTA_MODES.crossing = (kit) => {
     exit() {},
     step,
     draw,
+    /** Só o tabuleiro vazio, para a história o fazer aparecer aos poucos. */
+    drawBoard(alpha) { ctx.globalAlpha = alpha; ctx.drawImage(bg, 0, 0, W, H); ctx.globalAlpha = 1; },
     body,
     clearField,
     nextLevel,
@@ -892,7 +894,7 @@ window.GRUTA_MODES.crossing = (kit) => {
       const n = Math.min(S.done + 1, d.crossings);
       return {
         k: (S.done + Math.min(1, S.kills / d.gate) * 0.9) / d.crossings,
-        label: G.clearT > 0 || G.pick ? '' : `TRAVESSIA ${n}/${d.crossings} · ${gateOpen() ? 'PORTÃO ABERTO: ATRAVESSA!' : `PORTÃO ${S.kills}/${d.gate} MORTES`}`,
+        label: G.clearT > 0 || G.pick ? '' : `TRAVESSIA ${n}/${d.crossings} · ${!run().armed ? 'SEM ARMA: FOGE E ATRAVESSA!' : gateOpen() ? 'PORTÃO ABERTO: ATRAVESSA!' : `PORTÃO ${S.kills}/${d.gate} MORTES`}`,
       };
     },
     help: (touch) => (touch

@@ -193,7 +193,12 @@ Tabuleiro isométrico de 11 × 11 casas: andas casa a casa e todos usam a Pistol
 
 ## Modo história
 
-Botão **STORY MODE** no menu inicial. O capítulo 1 é um jogo de raquetes com 3 níveis: "DESTROY THE ENEMY" aparece, e
+Botão **STORY MODE** no menu inicial. És uma coisa sem corpo que fica com o poder de tudo o que derrota. Perder as
+3 vidas repete só o nível em que estás.
+
+### Capítulo 1: raquetes
+
+O capítulo 1 é um jogo de raquetes com 3 níveis: "DESTROY THE ENEMY" aparece, e
 quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder dele, e o poder são os gráficos:
 
 | Nível | Gráficos | Inimigo |
@@ -201,7 +206,7 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
 | 1 | 3 cores chapadas: preto, branco e vermelho | Uma raquete, 3 golos |
 | 2 | Pixel art simples, sem brilhos | Uma raquete com olho, 4 golos |
 | 3 | Néon, já dentro da gruta | Um Trovejante com uma barreira, 5 golos |
-| Fim | A gruta completa: a tua raquete vira o Adamastor que escolheste | |
+| Fim | A gruta completa, onde te oferecem um corpo | |
 
 - Cada golo arranca um bocado ao inimigo, que fica mais pequeno. A bola acelera a cada toque, e o ângulo depende do sítio
   da raquete onde bate.
@@ -212,13 +217,31 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
   modificadores.
 - Os inimigos (golos, velocidade, erro) afinam-se na tabela `FOES` e os textos em `INTRO` e `AFTER`, em `story.js`.
 
+### Capítulo 2: a grelha
+
+- No fim das raquetes: **"WOULD YOU LIKE TO BE GIVEN A BODY?"**. Com sim, a raquete vira o Adamastor que escolheste e
+  escolhes a cor do corpo (fica até ao fim da história). Com não, avisam-te que sem corpo não sais dali, e só há sim.
+- Depois atravessas uma grelha quadrada vista de cima, casa a casa e **sem arma**, em 3 níveis (2, 3 e 3 travessias).
+  Os gráficos voltam a começar em cores chapadas e melhoram a cada nível.
+- No fim o tabuleiro **roda e passa a ser o isométrico** do Crossing mode.
+- WASD ou setas, analógico ou D-pad, ou qualquer dos dois joysticks no telemóvel.
+
+### Capítulo 3: Crossing com arma
+
+- **"WOULD YOU LIKE A WEAPON TO DESTROY YOUR ENEMIES?"** Com sim, é o Crossing mode normal, com modificadores, durante
+  3 níveis. Com não, jogas o nível seguinte a fugir, sem portão nem modificador, e voltam a perguntar no fim dele.
+- Depois do 3.º nível aparece "TO BE CONTINUED".
+
+As ligações entre capítulos (perguntas, respostas, o que vem a seguir) estão no realizador, `G.story`, no topo de `story.js`.
+
 ## Estrutura do código
 
 ```
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
-story.js      o modo história: capítulo 1 (raquetes) e as fases dos gráficos
+flat.js       a grelha vista de cima do modo história (capítulo 2) e a rotação para o isométrico
+story.js      o modo história: quem liga os capítulos, as perguntas e o capítulo 1 (raquetes)
 ```
 
 Um modificador novo define-se uma vez em `run.js`; cada modo lê-o com `run.count('...')` ou `run.has('...')`.
@@ -242,7 +265,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story o nível vai de 1 a 3).
+- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a grelha e 7-9 o Crossing).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
 - **Chefe**: nenhum, Ptero Rainha (começa no nível 5 ou 25), Rex Laser (nível 10, 20 ou 30) ou Mestre das Luzes (nível 15 ou 35). O chefe entra logo.
