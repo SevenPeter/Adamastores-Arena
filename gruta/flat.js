@@ -65,6 +65,7 @@ window.GRUTA_MODES.flat = (kit) => {
   }
   function nextLevel() {
     S.stage = clamp(G.level - 1, 0, LEVELS.length - 1);
+    if (S.stage) S.first = false;
     G.lives = Math.max(G.lives, LIVES);
     S.done = 0;
     S.target = def().target;
