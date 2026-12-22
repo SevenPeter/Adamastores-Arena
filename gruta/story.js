@@ -2,10 +2,11 @@
 //
 //   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos. No fim oferecem-lhe um corpo.
 //   2. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
-//   3. O Crossing mode normal (crossing.js), LAST_LEVEL níveis. Depois volta aqui para o final.
+//   3. O Crossing mode normal (crossing.js).
+//   4+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js. No fim volta aqui para o final.
 //
-// O realizador (G.story) liga os capítulos: decide o que vem depois de cada um. G.level volta a 1 em
-// cada capítulo. Cada capítulo é um modo à parte, com a mesma Run.
+// O realizador (G.story) liga os capítulos pela ordem da lista CHAPTERS. Cada um tem LAST_LEVEL níveis (G.level
+// volta a 1) e é um modo à parte, com a mesma Run. Do 4.º em diante, tirar um da lista não mexe com os outros.
 //
 // O resto deste ficheiro é o capítulo 1 (raquetes, bola, inimigo). Vidas, nível e modificadores são da Run (run.js).
 // Modificadores que já contam aqui: Tiros Rápidos (a bola volta mais depressa para o inimigo),
@@ -64,13 +65,27 @@ window.GRUTA_MODES.story = (kit) => {
   const ballR = () => BALL_R + run().shotPad() / 2;
 
   // ==================================================================== o realizador
-  const LAST_LEVEL = 3; // níveis do capítulo 3
+  const LAST_LEVEL = 3; // níveis de cada capítulo
+  /** Os capítulos, por ordem: [id do modo, nome no modo dev]. Do 4.º em diante podem trocar de ordem ou sair. */
+  const CHAPTERS = [
+    ['story', 'RAQUETES'],
+    ['flat', 'GRELHA'],
+    ['crossing', 'CROSSING'],
+    ['snake', 'SERPENTE'],
+    ['maze', 'LABIRINTO'],
+    ['space', 'ÓRBITA'],
+  ];
+  const chapters = () => CHAPTERS.filter(([id]) => kit.MODES[id]);
+  const chapterNo = () => chapters().findIndex(([id]) => id === G.story.chapter);
+  const nextChapter = () => (chapters()[chapterNo() + 1] || [])[0];
   const SKINS = ['#3da5ff', '#22d3ee', '#2dd4bf', '#4ade80', '#fde047', '#ff8a00', '#f472b6', '#c084fc', '#f8fafc'];
   const ASK_BODY = ['WOULD YOU LIKE TO BE GIVEN A BODY?'];
   const ASK_WEAPON = ['WOULD YOU LIKE A WEAPON', 'TO DESTROY YOUR ENEMIES?'];
-  const FINALE = 'YOU ARE MORE THAN THEM NOW';
+  const TAKE_WEAPON = ['THEY WILL NOT STOP HUNTING YOU.', 'TAKE THE WEAPON.'];
+  const FINALE = 'NOTHING IS LEFT TO STOP YOU';
 
   const mind = window.GRUTA_MIND(kit);
+  const newVoice = window.GRUTA_VOICES(kit);
   const director = {
     finale: false,
     awake: false, // já teve a visão que acaba em "GROW"
@@ -82,34 +97,53 @@ window.GRUTA_MODES.story = (kit) => {
       G.story.say('TRY AGAIN');
     },
     say(str) {
-      if (G.story.chapter === 'flat') kit.MODES.flat.say(str);
+      const m = kit.MODES[G.story.chapter];
+      if (m.say) m.say(str);
       else G.banner = { text: str, t: 130 };
     },
-    /** Nível do Crossing mode limpo. Devolve true se a história trata do que vem a seguir. */
+    /** Nível limpo (do capítulo 3 em diante). Devolve true se a história trata do que vem a seguir. */
     cleared() {
-      if (G.level >= LAST_LEVEL) { later(() => { G.story.finale = true; go('story'); }); return true; }
-      if (run().armed) { // com arma: escolhe-se um modificador, como sempre; antes do primeiro, a visão
-        if (G.story.awake) return false;
+      const last = G.level >= LAST_LEVEL;
+      if (last && !nextChapter()) { later(() => { G.story.finale = true; go('story'); }); return true; }
+      if (!run().armed) { // daqui para a frente não se passa sem arma
+        later(() => (last ? askWeapon(() => go(nextChapter()), true) : askWeapon(kit.nextLevel)));
+        return true;
+      }
+      if (!G.story.awake) { // antes do primeiro modificador, a visão
         G.story.awake = true;
         later(() => { G.ask = mind.vision(() => { G.ask = null; later(kit.openPick); }); });
         return true;
       }
-      later(() => askWeapon(kit.nextLevel));
+      if (last) G.bossReward = true; // fim de capítulo: modificador grande
+      return false;
+    },
+    /** Escolhido o modificador: se o capítulo acabou passa ao seguinte. */
+    advance() {
+      if (G.level < LAST_LEVEL || !nextChapter()) return false;
+      later(() => { go(nextChapter()); run().fillShield(); });
       return true;
     },
+    /** As vozes dos inimigos, cada vez com mais medo. */
+    tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(chapterNo() >> 1, 0, 2)); },
     askWeapon: () => askWeapon(startCrossing),
   };
   /** Muda de capítulo. */
   function go(id) {
     G.story.chapter = id;
     G.level = 1;
+    run().multiSeen = undefined; // conta por níveis, que voltaram a 1
     G.lives = Math.max(G.lives, LIVES);
     kit.enterMode(id);
   }
   function startCrossing() { go('crossing'); }
 
-  /** Oferece a arma. Quem recusa joga o nível seguinte a fugir, e volta a ser perguntado no fim dele. */
-  function askWeapon(next) {
+  /** Oferece a arma. Quem recusa joga o nível seguinte a fugir, e volta a ser perguntado no fim dele; forced = já não há "não". */
+  function askWeapon(next, forced) {
+    if (forced) {
+      const take = () => { run().armed = true; sfx('power'); next(); };
+      ask(TAKE_WEAPON, [['YES', take], ['GIVE IT TO ME', take]], true);
+      return;
+    }
     ask(ASK_WEAPON, [
       ['YES', () => { run().armed = true; sfx('power'); next(); G.story.say('TAKE THEIR POWER'); }],
       ['NO', () => { run().armed = false; next(); G.story.say('THEN RUN'); }],
@@ -209,9 +243,9 @@ window.GRUTA_MODES.story = (kit) => {
 
   // ==================================================================== montar o campo
   function enter() {
-    if (!G.story) G.story = { ...director, chapter: 'story', motifs: mind.motifs() };
+    if (!G.story) G.story = { ...director, chapter: 'story', motifs: mind.motifs(), voice: newVoice() };
     G.player = { y: MID_Y, vy: 0, inv: 0, dead: false };
-    if (G.story.finale) { // veio do capítulo 3
+    if (G.story.finale) { // veio do último capítulo
       S = { stage: END, phase: 'finale', t: 0, motes: [], trail: [], msg: null, wipe: null, foe: null, hero: { x: -40, y: BOT, vy: 0, walk: 0, form: 'body' } };
       say(FINALE, 130);
       return;
@@ -699,15 +733,22 @@ window.GRUTA_MODES.story = (kit) => {
     const h = S.hero;
     const t = S.t;
     if (S.phase !== 'end') { // só depois da pergunta, para não tapar o texto
-      kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 + Math.sin(t * 0.03) * 20 });
-      kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 + Math.cos(t * 0.05) * 24 });
+      const up = h.done ? (t - h.done) * 5 : 0; // no final fogem
+      kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 - up + Math.sin(t * 0.03) * 20 });
+      kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 - up + Math.cos(t * 0.05) * 24 });
     }
     if (h.form === 'paddle') drawPaddle(2, h.x, h.y - 44, ME_H, heroColor(), true);
     else {
       const look = run().look();
       const armed = S.phase === 'finale' && run().armed;
       const moving = S.phase === 'finale' ? !h.done : !!h.land;
-      kit.drawHero(h.x, h.y, { ...look, weapon: armed ? 'blaster' : null }, { facing: 1, walk: h.walk, moving, aim: h.done && armed ? 'up' : null });
+      const k = h.done ? clamp((t - h.done) / 150, 0, 1) : 0; // no final cresce até não caber na gruta
+      const z = 1 + 2 * k * k * (3 - 2 * k);
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.scale(z, z);
+      kit.drawHero(0, 0, { ...look, weapon: armed ? 'blaster' : null }, { facing: 1, walk: h.walk, moving, aim: h.done && armed ? 'up' : null });
+      ctx.restore();
     }
     kit.drawParts();
     ctx.save();
@@ -719,8 +760,8 @@ window.GRUTA_MODES.story = (kit) => {
     if (!h.done) return;
     const k = clamp((t - h.done) / 40, 0, 1);
     ctx.globalAlpha = k;
-    kit.titleText('TO BE CONTINUED', W / 2, 330, 9, '#a5f3fc', '#8b5cf6');
-    if (t > h.done + 60) text(kit.isTouch() ? 'TOCA PARA VOLTAR AO MENU' : 'ENTER, A OU CLIQUE PARA VOLTAR AO MENU', W / 2, 450, 2, '#cbd5e1', 'center');
+    kit.titleText('TO BE CONTINUED', W / 2, 190, 8, '#a5f3fc', '#8b5cf6');
+    if (t > h.done + 60) text(kit.isTouch() ? 'TOCA PARA VOLTAR AO MENU' : 'ENTER, A OU CLIQUE PARA VOLTAR AO MENU', W / 2, 280, 2, '#cbd5e1', 'center');
     ctx.globalAlpha = 1;
   }
 
@@ -737,13 +778,14 @@ window.GRUTA_MODES.story = (kit) => {
     for (let j = 0; j < src.height; j++) for (let i = 0; i < src.width; i++) if ((BAYER[(j % 4) * 4 + (i % 4)] + 0.5) / 16 > k) g.clearRect(i, j, 1, 1);
     ctx.drawImage(melt, Math.round(x - (src.textW * s) / 2), y - 2 * s, src.width * s, src.height * s);
   }
-  function drawMsg(m, stage, y) {
+  /** color = cor do texto, em vez da cor da fase. */
+  function drawMsg(m, stage, y, color) {
     const k = Math.min(clamp(m.t / 20, 0, 1), clamp((m.hold + FADE - m.t) / FADE, 0, 1));
     const s = m.str.length > 20 ? 5 : 8;
-    if (stage === 0) { meltText(m.str, W / 2, y, s, '#ffffff', k); return; }
+    if (stage === 0) { meltText(m.str, W / 2, y, s, color || '#ffffff', k); return; }
     ctx.globalAlpha = k;
-    if (stage === 1) text(m.str, W / 2, y, s, '#fde68a', 'center', '#0f1028');
-    else kit.titleText(m.str, W / 2, y, s, '#a5f3fc', '#8b5cf6');
+    if (stage === 1) text(m.str, W / 2, y, s, color || '#fde68a', 'center', '#0f1028');
+    else kit.titleText(m.str, W / 2, y, s, color || '#a5f3fc', '#8b5cf6');
     ctx.globalAlpha = 1;
   }
 
@@ -792,18 +834,28 @@ window.GRUTA_MODES.story = (kit) => {
     startAnte() {},
     anteText: '',
     progress: () => ({ k: 1 - S.foe.hp / S.foe.max, label: '' }),
-    levels: 9, // modo dev: 1-3 raquetes, 4-6 grelha, 7-9 Crossing mode
-    levelName: (n) => `${n} · ${['RAQUETES', 'GRELHA', 'CROSSING'][Math.floor((n - 1) / 3)]}`,
+    get levels() { return chapters().length * LAST_LEVEL; }, // modo dev: os níveis seguidos, capítulo a capítulo
+    levelName: (n) => `${n} · ${chapters()[Math.floor((n - 1) / LAST_LEVEL)][1]}`,
+    voices: () => (S.phase === 'play' && S.foe ? [{ at: () => ({ x: FOE_X, y: S.foe.y - S.foe.h / 2 + 30 }), ok: () => S.phase === 'play' || S.phase === 'point' }] : []),
     /** Começa logo a seguir a ter limpo o nível n - 1, com as escolhas feitas até aí ao calhas. */
     startAt(n) {
-      const id = ['story', 'flat', 'crossing'][Math.floor((n - 1) / 3)];
-      const level = ((n - 1) % 3) + 1;
-      if (id !== 'story') { run().bodyColor = pick(SKINS); go(id); }
-      if (id === 'crossing') {
+      const no = Math.floor((n - 1) / LAST_LEVEL);
+      const id = chapters()[no][0];
+      const level = ((n - 1) % LAST_LEVEL) + 1;
+      if (no > 0) { run().bodyColor = pick(SKINS); go(id); }
+      if (no === 2) {
         run().armed = Math.random() < 0.5;
         for (G.level = 1; G.level < level; G.level++) {
           if (run().armed) { kit.randomCard(false); G.story.awake = true; } else run().armed = Math.random() < 0.5; // sem arma volta a ser perguntado
         }
+      } else if (no > 2) { // um modificador por nível limpo com arma, grande no fim de cada capítulo
+        run().armed = G.story.awake = true;
+        for (let L = 2 * LAST_LEVEL; L < n - 1; L++) {
+          G.level = (L % LAST_LEVEL) + 1;
+          if (G.level === 1) run().multiSeen = undefined;
+          kit.randomCard(G.level === LAST_LEVEL);
+        }
+        if (level === 1) run().multiSeen = undefined;
       }
       G.level = level;
       kit.MODES[id].nextLevel();
@@ -814,8 +866,8 @@ window.GRUTA_MODES.story = (kit) => {
     tools: { WIPE, FADE, box, stepMotes, drawMsg, drawWipe },
     blurb: { name: 'MODO HISTÓRIA', desc: 'Destrói os inimigos e fica com o poder deles' },
     help: (touch) => (touch
-      ? ['3 CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE', 'TELEMÓVEL: ARRASTA O DEDO PARA TE MEXERES']
-      : ['3 CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE', 'WASD OU SETAS PARA TE MEXERES · COMANDO XBOX: ANALÓGICO OU D-PAD · ESC / ☰ PAUSA']),
+      ? [`${chapters().length} CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE`, 'TELEMÓVEL: ARRASTA O DEDO PARA TE MEXERES']
+      : [`${chapters().length} CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE`, 'WASD OU SETAS PARA TE MEXERES · COMANDO XBOX: ANALÓGICO OU D-PAD · ESC / ☰ PAUSA']),
     debug: () => S,
   };
 };
