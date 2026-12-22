@@ -1,4 +1,4 @@
-// Modo história: a cidade do outro lado. Aqui és um gigante, e o que está à tua frente são casas.
+// Modo história: a cidade. Aqui és um gigante, e o que está à tua frente são casas.
 //
 // Tudo o que tocas desfaz-se: prédios e tanques. Só os raios te magoam. Um bloco sem nada por baixo cai.
 // W ou para cima salta; ao cair, o chão treme e os blocos por perto levam com isso.
@@ -150,7 +150,7 @@ window.GRUTA_MODES.city = (kit) => {
   function paint(L, i) {
     if (i) { // cidade ao longe
       for (let n = 0; n < 32; n++) { const h = 90 + ((n * 97) % 170); box(L.far, n * 40, GROUND - h, 40, h); if (n % 3 === 0) box(L.farLit, n * 40 + 12, GROUND - h + 20, PX, PX); }
-      const r = 72; // a lua, com o buraco por onde entraste
+      const r = 72; // a lua
       for (let y = -r; y < r; y += 8) { const w = Math.round(Math.sqrt(r * r - y * y) / 8) * 8; box(L.moon, 1010 - w, 150 + y, w * 2, 8); }
     }
     box(L.ground, 0, GROUND, W, 80);

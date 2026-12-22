@@ -1,13 +1,15 @@
 // Modo história ("Story mode"): uma coisa sem corpo que fica com o poder de tudo o que derrota.
 //
-//   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos. No fim oferecem-lhe um corpo.
-//   2. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
-//   3. O Crossing mode normal (crossing.js).
-//   4+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js, wall.js, city.js,
-//       swarm.js. Entre jogos a personagem fala sozinha (doubt.js). No fim volta aqui para o final.
+//   1. Raquetes (aqui): cada inimigo destruído melhora os gráficos.
+//   2. A muralha (wall.js): a raquete roda e passa para o fundo. No fim nasce-lhe uma cabeça (birth.js).
+//   3. Esconder-se entre blocos (blocks.js). No fim oferecem-lhe um corpo (birth.js).
+//   4. Grelha vista de cima, sem arma (flat.js). No fim o tabuleiro roda e oferecem-lhe uma arma.
+//   5. O Crossing mode normal (crossing.js).
+//   6+. Outros jogos antigos, um por capítulo: snake.js, maze.js, space.js, city.js, swarm.js. Desde que tem corpo,
+//       entre jogos a personagem fala sozinha (doubt.js). No fim volta aqui para o final.
 //
 // O realizador (G.story) liga os capítulos pela ordem da lista CHAPTERS. Cada um tem LAST_LEVEL níveis (G.level
-// volta a 1) e é um modo à parte, com a mesma Run. Do 4.º em diante, tirar um da lista não mexe com os outros.
+// volta a 1) e é um modo à parte, com a mesma Run. Do 6.º em diante, tirar um da lista não mexe com os outros.
 //
 // O resto deste ficheiro é o capítulo 1 (raquetes, bola, inimigo). Vidas, nível e modificadores são da Run (run.js).
 // Modificadores que já contam aqui: Tiros Rápidos (a bola volta mais depressa para o inimigo),
@@ -67,29 +69,29 @@ window.GRUTA_MODES.story = (kit) => {
 
   // ==================================================================== o realizador
   const LAST_LEVEL = 3; // níveis de cada capítulo
-  /** Os capítulos, por ordem: [id do modo, nome no modo dev]. Do 4.º em diante podem trocar de ordem ou sair. */
+  /** Os capítulos, por ordem: [id do modo, nome no modo dev]. Do 6.º em diante podem trocar de ordem ou sair. */
   const CHAPTERS = [
     ['story', 'RAQUETES'],
+    ['wall', 'MURALHA'],
+    ['blocks', 'BLOCOS'],
     ['flat', 'GRELHA'],
     ['crossing', 'CROSSING'],
     ['snake', 'SERPENTE'],
     ['maze', 'LABIRINTO'],
     ['space', 'ÓRBITA'],
-    ['wall', 'MURALHA'],
     ['city', 'CIDADE'],
     ['swarm', 'ENXAME'],
   ];
   const chapters = () => CHAPTERS.filter(([id]) => kit.MODES[id]);
   const chapterNo = () => chapters().findIndex(([id]) => id === G.story.chapter);
   const nextChapter = () => (chapters()[chapterNo() + 1] || [])[0];
-  const SKINS = ['#3da5ff', '#22d3ee', '#2dd4bf', '#4ade80', '#fde047', '#ff8a00', '#f472b6', '#c084fc', '#f8fafc'];
-  const ASK_BODY = ['WOULD YOU LIKE TO BE GIVEN A BODY?'];
   const ASK_WEAPON = ['WOULD YOU LIKE A WEAPON', 'TO DESTROY YOUR ENEMIES?'];
   const TAKE_WEAPON = ['THEY WILL NOT STOP HUNTING YOU.', 'TAKE THE WEAPON.'];
   const FINALE = 'NOTHING IS LEFT TO STOP US';
 
   const mind = window.GRUTA_MIND(kit);
   const doubt = window.GRUTA_DOUBT(kit);
+  const birth = window.GRUTA_BIRTH(kit);
   const newVoice = window.GRUTA_VOICES(kit);
   const director = {
     finale: false,
@@ -106,7 +108,7 @@ window.GRUTA_MODES.story = (kit) => {
       if (m.say) m.say(str);
       else G.banner = { text: str, t: 130 };
     },
-    /** Nível limpo (do capítulo 3 em diante). Devolve true se a história trata do que vem a seguir. */
+    /** Nível limpo (do Crossing em diante). Devolve true se a história trata do que vem a seguir. */
     cleared() {
       const last = G.level >= LAST_LEVEL;
       if (last && !nextChapter()) { travel(() => { G.story.finale = true; go('story'); }); return true; }
@@ -129,13 +131,17 @@ window.GRUTA_MODES.story = (kit) => {
       return true;
     },
     /** As vozes dos inimigos, cada vez com mais medo. */
-    tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(Math.floor((chapterNo() * 3) / chapters().length), 0, 2)); },
-    /** Fim do capítulo 2: a conversa e depois a oferta da arma. */
+    tick(mode) { G.story.voice.step(mode.voices ? mode.voices() : [], clamp(Math.floor((chapterNo() * 3) / chapters().length), 0, 2), mode.voiceLines); },
+    /** Fim da muralha: a barra (em from) ganha cabeça e cai para dentro dos blocos. */
+    grow(from) { later(() => { G.ask = birth.grow(from, () => { G.ask = null; later(() => go('blocks')); }); }); },
+    /** Fim dos blocos: a peça (em from) recebe um corpo e sai a andar para a grelha. */
+    body(from) { later(() => { G.ask = birth.body(from, () => { G.ask = null; travel(() => go('flat')); }); }); },
+    /** Fim da grelha: a conversa e depois a oferta da arma. */
     askWeapon: () => travel(() => askWeapon(startCrossing)),
   };
   /** Entre dois jogos a personagem fala sozinha; depois segue-se next(). */
   function travel(next) {
-    later(() => { G.ask = doubt(chapterNo() + 1, nextChapter() || 'end', () => { G.ask = null; later(next); }); });
+    later(() => { G.ask = doubt(Math.max(1, chapterNo() - 1), nextChapter() || 'end', () => { G.ask = null; later(next); }); });
   }
   /** Muda de capítulo. */
   function go(id) {
@@ -159,14 +165,6 @@ window.GRUTA_MODES.story = (kit) => {
       ['NO', () => { run().armed = false; next(); G.story.say('THEN RUN'); }],
     ], true);
   }
-  /** Oferece o corpo. Sem corpo não se sai daqui: quem recusa fica só com respostas que dizem sim. */
-  function askBody(again) {
-    ask(again ? ['WITHOUT A BODY', 'YOU WILL NEVER LEAVE THIS PLACE'] : ASK_BODY, [
-      [again ? 'GIVE ME A BODY' : 'YES', giveBody],
-      again ? ['YES', giveBody] : ['NO', () => { sfx('miss'); G.shake = 14; askBody(true); }],
-    ]);
-  }
-
   // ==================================================================== perguntas
   const optBox = (i, n) => ({ x: W / 2 - (n * 300 - 20) / 2 + i * 300, y: 260, w: 280, h: 56 });
   /** Pergunta escrita letra a letra. opts: [[texto, ação], ...]; dim escurece o que está por trás. */
@@ -204,59 +202,12 @@ window.GRUTA_MODES.story = (kit) => {
     };
   }
 
-  const skinBox = (i) => ({ x: W / 2 - (SKINS.length * 72 - 16) / 2 + i * 72, y: 548, w: 56, h: 56 });
-  const okBox = { x: W / 2 - 140, y: 628, w: 280, h: 56 };
-  /** A raquete vira corpo e escolhe-se a cor, que se vê logo no boneco. */
-  function giveBody() {
-    const h = S.hero;
-    h.form = 'body';
-    G.shake = 14;
-    flashAt(h.x, h.y - 50, heroColor(), 420, 24);
-    burst(h.x, h.y - 50, [heroColor(), '#ffffff'], 40, 7);
-    sfx('power');
-    rumble(0.6, 300);
-    let t = 0;
-    let sel = Math.max(0, SKINS.indexOf(heroColor()));
-    const set = (i) => { sel = (i + SKINS.length) % SKINS.length; run().bodyColor = SKINS[sel]; sfx('select'); };
-    const done = () => {
-      run().bodyColor = SKINS[sel];
-      G.ask = null;
-      S.phase = 'walk';
-      sfx('life');
-      flashAt(h.x, h.y - 50, SKINS[sel], 300, 20);
-      say('NOW YOU CAN WALK', 90);
-    };
-    G.ask = {
-      step() {
-        t++;
-        if (t < 20) return;
-        if (pressed('left') || pressed('fl')) set(sel - 1);
-        if (pressed('right') || pressed('fr')) set(sel + 1);
-        for (const c of kit.clicks) {
-          for (let i = 0; i < SKINS.length; i++) if (kit.hit(c, skinBox(i))) set(i);
-          if (kit.hit(c, okBox)) { done(); return; }
-        }
-        if (pressed('ok')) done();
-      },
-      draw() {
-        kit.titleText('CHOOSE THE COLOUR OF YOUR BODY', W / 2, 200, 5, '#a5f3fc', '#8b5cf6');
-        SKINS.forEach((c, i) => {
-          const b = skinBox(i);
-          if (i === sel) box('#ffffff', b.x - 2 * PX, b.y - 2 * PX, b.w + 4 * PX, b.h + 4 * PX);
-          box('#0b0915', b.x - PX, b.y - PX, b.w + 2 * PX, b.h + 2 * PX);
-          box(c, b.x, b.y, b.w, b.h);
-        });
-        kit.button(okBox, 'THIS IS ME', true);
-      },
-    };
-  }
-
   // ==================================================================== montar o campo
   function enter() {
     if (!G.story) G.story = { ...director, chapter: 'story', motifs: mind.motifs(), voice: newVoice() };
     G.player = { y: MID_Y, vy: 0, inv: 0, dead: false };
     if (G.story.finale) { // veio do último capítulo
-      S = { stage: END, phase: 'finale', t: 0, motes: [], trail: [], msg: null, wipe: null, foe: null, hero: { x: -40, y: BOT, vy: 0, walk: 0, form: 'body' } };
+      S = { stage: END, phase: 'finale', t: 0, motes: [], trail: [], msg: null, wipe: null, foe: null, hero: { x: -40, y: BOT, vy: 0, walk: 0 } };
       say(FINALE, 130);
       return;
     }
@@ -444,6 +395,7 @@ window.GRUTA_MODES.story = (kit) => {
     rumble(0.8, 350);
     S.phase = 'clear';
     S.t = 0;
+    if (S.stage === FOES.length - 1) say(AFTER[S.stage]);
   }
   /** Bocados do inimigo: saltam e depois voam para a nossa raquete (é o poder dele). */
   function shatter(n) {
@@ -500,54 +452,25 @@ window.GRUTA_MODES.story = (kit) => {
   function stepClear() {
     if (++S.t < 60 || S.motes.length) return;
     const from = S.stage;
-    if (from < FOES.length - 1) {
-      G.level++;
-      nextLevel();
-    } else {
-      S.stage = END;
-      S.phase = 'end';
-      S.t = 0;
-      S.hero = { x: ME_X, y: G.player.y + 44, vy: 0, walk: 0, land: false, form: 'paddle' };
-      say(AFTER[2], 130);
+    if (from === FOES.length - 1) { // daqui a raquete passa para a muralha, no sítio onde está
+      if (S.t < 130) return;
+      G.story.carry = { x: ME_X, y: G.player.y };
+      S.phase = 'gone';
+      later(() => go('wall'));
+      return;
     }
+    G.level++;
+    nextLevel();
     S.wipe = { t: 0, from, x: ME_X, y: G.player.y };
     G.parts = [];
     sfx('power');
     rumble(0.4, 300);
   }
 
-  /**
-   * Cenas na gruta completa. 'end': a raquete vai ao meio e oferecem-lhe um corpo; 'walk': com corpo,
-   * cai no chão e sai pela direita para o capítulo 2; 'finale': o fim da história, por agora.
-   */
-  const FLOAT_Y = 480; // pés do boneco enquanto se escolhe
+  /** O final, na gruta completa: entra a andar, para ao meio e cresce. */
   function stepEnd() {
     const h = S.hero;
     S.t++;
-    if (S.phase === 'end') {
-      if (S.t < WIPE) return;
-      h.x += (W / 2 - h.x) * 0.05;
-      h.y += (FLOAT_Y - h.y) * 0.05;
-      if (!S.msg && Math.abs(h.x - W / 2) < 2) { h.x = W / 2; h.y = FLOAT_Y; later(() => askBody(false)); }
-      return;
-    }
-    if (S.phase === 'walk') {
-      if (!h.land) {
-        h.vy += 0.6;
-        h.y += h.vy;
-        if (h.y < BOT) return;
-        h.y = BOT;
-        h.land = true;
-        G.shake = 8;
-        sfx('runner');
-        burst(h.x, BOT, ['#94a3b8', '#475569'], 14, 4);
-        return;
-      }
-      h.x += 5;
-      h.walk += 0.22;
-      if (h.x > W + 60) travel(() => go('flat'));
-      return;
-    }
     if (h.x < W / 2) {
       h.x = Math.min(W / 2, h.x + 4.5);
       h.walk += 0.22;
@@ -742,24 +665,17 @@ window.GRUTA_MODES.story = (kit) => {
   function drawEnd() {
     const h = S.hero;
     const t = S.t;
-    if (S.phase !== 'end') { // só depois da pergunta, para não tapar o texto
-      const up = h.done ? (t - h.done) * 5 : 0; // no final fogem
-      kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 - up + Math.sin(t * 0.03) * 20 });
-      kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 - up + Math.cos(t * 0.05) * 24 });
-    }
-    if (h.form === 'paddle') drawPaddle(2, h.x, h.y - 44, ME_H, heroColor(), true);
-    else {
-      const look = run().look();
-      const armed = S.phase === 'finale' && run().armed;
-      const moving = S.phase === 'finale' ? !h.done : !!h.land;
-      const k = h.done ? clamp((t - h.done) / 150, 0, 1) : 0; // no final cresce até não caber na gruta
-      const z = 1 + 2 * k * k * (3 - 2 * k);
-      ctx.save();
-      ctx.translate(h.x, h.y);
-      ctx.scale(z, z);
-      kit.drawHero(0, 0, { ...look, weapon: armed ? 'blaster' : null }, { facing: 1, walk: h.walk, moving, aim: h.done && armed ? 'up' : null });
-      ctx.restore();
-    }
+    const up = h.done ? (t - h.done) * 5 : 0; // os últimos fogem
+    kit.drawFlyer({ kind: 'big', x: 960 + Math.sin(t * 0.01) * 60, y: 230 - up + Math.sin(t * 0.03) * 20 });
+    kit.drawFlyer({ kind: 'small', x: 330 + Math.sin(t * 0.02) * 60, y: 250 - up + Math.cos(t * 0.05) * 24 });
+    const armed = run().armed;
+    const k = h.done ? clamp((t - h.done) / 150, 0, 1) : 0; // cresce até não caber na gruta
+    const z = 1 + 2 * k * k * (3 - 2 * k);
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.scale(z, z);
+    kit.drawHero(0, 0, { ...run().look(), weapon: armed ? 'blaster' : null }, { facing: 1, walk: h.walk, moving: !h.done, aim: h.done && armed ? 'up' : null });
+    ctx.restore();
     kit.drawParts();
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -768,8 +684,7 @@ window.GRUTA_MODES.story = (kit) => {
     ctx.restore();
     ctx.globalAlpha = 1;
     if (!h.done) return;
-    const k = clamp((t - h.done) / 40, 0, 1);
-    ctx.globalAlpha = k;
+    ctx.globalAlpha = clamp((t - h.done) / 40, 0, 1);
     kit.titleText('TO BE CONTINUED', W / 2, 190, 8, '#a5f3fc', '#8b5cf6');
     if (t > h.done + 60) text(kit.isTouch() ? 'TOCA PARA VOLTAR AO MENU' : 'ENTER, A OU CLIQUE PARA VOLTAR AO MENU', W / 2, 280, 2, '#cbd5e1', 'center');
     ctx.globalAlpha = 1;
@@ -852,15 +767,20 @@ window.GRUTA_MODES.story = (kit) => {
       const no = Math.floor((n - 1) / LAST_LEVEL);
       const id = chapters()[no][0];
       const level = ((n - 1) % LAST_LEVEL) + 1;
-      if (no > 0) { run().bodyColor = pick(SKINS); go(id); }
-      if (no === 2) {
+      const at = (name) => chapters().findIndex(([q]) => q === name);
+      const gun = at('crossing');
+      if (id === 'blocks' && level === 1) { go('wall'); G.level = LAST_LEVEL; G.story.grow({ x: W / 2, y: 664 }); return; } // com a cena que lá leva
+      if (id === 'flat' && level === 1) { go('blocks'); G.level = LAST_LEVEL; G.story.body({ x: W / 2, y: 400, rot: 0 }); return; } // a pergunta do corpo
+      if (no >= at('flat')) run().bodyColor = pick(birth.SKINS);
+      if (no > 0) go(id);
+      if (no === gun) {
         run().armed = Math.random() < 0.5;
         for (G.level = 1; G.level < level; G.level++) {
           if (run().armed) { kit.randomCard(false); G.story.awake = true; } else run().armed = Math.random() < 0.5; // sem arma volta a ser perguntado
         }
-      } else if (no > 2) { // um modificador por nível limpo com arma, grande no fim de cada capítulo
+      } else if (no > gun) { // um modificador por nível limpo com arma, grande no fim de cada capítulo
         run().armed = G.story.awake = true;
-        for (let L = 2 * LAST_LEVEL; L < n - 1; L++) {
+        for (let L = gun * LAST_LEVEL; L < n - 1; L++) {
           G.level = (L % LAST_LEVEL) + 1;
           if (G.level === 1) run().multiSeen = undefined;
           kit.randomCard(G.level === LAST_LEVEL);

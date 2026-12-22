@@ -1,6 +1,6 @@
 // Modo história: entre dois jogos, a personagem fala sozinha. Começa por ser "eu" e acaba em "nós".
 //
-// SCENES tem uma conversa por jogo, que passa antes de ele começar ('end' é antes do final).
+// SCENES tem uma conversa por jogo a partir do momento em que há corpo, que passa antes de ele começar ('end' é antes do final).
 //   ['me', texto]   a parte que duvida, na cor do corpo
 //   ['it', texto]   a parte que tem fome, maior e a tremer
 // Atrás dela há mais uma sombra por cada jogo já passado.
@@ -16,8 +16,7 @@ window.GRUTA_DOUBT = (kit) => {
     snake: [['me', 'MUST WE KEEP GOING, REND ALL THIS FLESH?'], ['it', 'YES'], ['it', 'WE NEED TO KEEP GROWING.']],
     maze: [['it', 'I HUNGER.'], ['it', 'WE HUNGER.'], ['me', 'SINCE WHEN ARE WE... WE?'], ['it', 'WE MUST GROW.'], ['it', 'MORE']],
     space: [['me', 'I CAN HEAR ALL OF THEM INSIDE ME.'], ['me', 'WHY ARE THEY NOT SCREAMING?'], ['it', 'THEY ARE HELPING.']],
-    wall: [['me', 'THE SKY IS EMPTY NOW.'], ['me', 'THERE IS A WALL AT THE END OF IT.'], ['me', 'WHAT IS ON THE OTHER SIDE?'], ['it', 'MORE']],
-    city: [['me', 'THERE ARE HOUSES HERE. THE LIGHTS ARE ON.'], ['me', 'COULD WE STOP?'], ['it', 'COULD WE STOP BEING HUNGRY?'], ['me', '...NO.']],
+    city: [['me', 'THE SKY IS EMPTY NOW.'], ['me', 'THERE ARE HOUSES DOWN THERE. THE LIGHTS ARE ON.'], ['me', 'COULD WE STOP?'], ['it', 'COULD WE STOP BEING HUNGRY?'], ['me', '...NO.']],
     swarm: [['me', 'I CANNOT TELL WHICH OF US IS SPEAKING.'], ['it', 'GOOD.'], ['it', 'ONE BODY WAS NEVER ENOUGH.']],
     end: [['me', 'THERE IS NO ONE LEFT TO ASK.'], ['me', 'ARE WE FULL?'], ['it', 'NO.']],
   };
@@ -27,7 +26,7 @@ window.GRUTA_DOUBT = (kit) => {
   const HOLD = 100; // tempo da última linha no ecrã
   const OUT = 30;
 
-  /** no = jogos já passados; id = o jogo que vem a seguir, ou 'end'. */
+  /** no = jogos já passados com corpo; id = o jogo que vem a seguir, ou 'end'. */
   return (no, id, done) => {
     const lines = SCENES[id] || ANY;
     const armed = G.run.armed && id !== 'flat' && id !== 'crossing'; // a arma só é oferecida no capítulo 3
