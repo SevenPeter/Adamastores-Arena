@@ -1,6 +1,8 @@
-// Modo história: as duas cenas em que "a coisa" ganha forma. São ecrãs inteiros por cima do jogo (G.ask).
+// Modo história: as três cenas em que "a coisa" ganha forma. São ecrãs inteiros por cima do jogo (G.ask).
 //
-//   grow(from, done)   depois da muralha: a barra volta a ser uma linha no centro, tem fome, e no meio dos zeros e uns
+//   evade(from, done)  depois da muralha: a barra escapa à luz que a procura, percebe que a vão caçar e parte-se em três
+//                      pedaços: a serpente, já no sítio onde o jogo dela começa.
+//   grow(from, done)   depois da serpente: volta a ser uma linha no centro, ainda tem fome, e no meio dos zeros e uns
 //                      nasce-lhe uma cabeça. Acaba a cair para dentro do jogo dos blocos.
 //   body(from, done)   depois dos blocos: "queres um corpo?". Dizer que não dá erro até o "não" desaparecer; com sim, o
 //                      corpo cresce a partir da peça, escolhe-se a cor e sai-se a andar.
@@ -113,10 +115,125 @@ window.GRUTA_BIRTH = (kit) => {
     };
   }
 
+  /** Texto letra a letra, com a linha já centrada no sítio final. */
+  function typed(str, n, x, y, s, color, alpha) {
+    const full = kit.textCanvas(str, color).textW * s;
+    const part = kit.textCanvas(str.slice(0, (n >> 1) + 1), color);
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.drawImage(part, Math.round(x - full / 2), Math.round(y - 5.5 * s), part.width * s, part.height * s);
+    ctx.globalAlpha = 1;
+  }
+
+  // ==================================================================== escapou... por agora
+  const SEEN = [70, 170]; // a luz para em cima da barra
+  const SAFE = 235;
+  const PLAN = 400;
+  const HUNT = 560;
+  const BREAK = 740;
+  const SAID = [ // [de, até, texto, x, y, tamanho, quem: 'me' escreve-se, 'it' manda, 'red' avisa]
+    [SAFE, PLAN - 20, 'EVADED DETECTION...', W / 2, 250, 6, 'me'],
+    [SAFE + 85, PLAN - 20, 'FOR NOW', W / 2, 330, 6, 'red'],
+    [PLAN, HUNT - 20, 'MUST BE STRONGER', 400, 210, 6, 'it'],
+    [PLAN + 40, HUNT - 20, 'BIGGER', 860, 310, 9, 'it'],
+    [PLAN + 80, HUNT - 20, 'PREPARE DEFENSE', 460, 420, 6, 'it'],
+    [HUNT, BREAK - 10, 'THEY WILL FIND US', W / 2, 260, 6, 'red'],
+    [HUNT + 70, BREAK - 10, 'THEY WILL HUNT US', W / 2, 350, 7, 'red'],
+    [BREAK + 25, BREAK + 130, 'UNLESS WE EAT FIRST', W / 2, 300, 6, 'it'],
+  ];
+  const HEAD_AT = { x: 300, y: 620 }; // onde a serpente começa (START em snake.js)
+  const EYES = Array.from({ length: 46 }, (_, i) => ({ // pares de olhos no escuro, longe dos textos
+    x: 60 + ((i * 397) % 1160), y: i % 2 ? 40 + ((i * 53) % 140) : 420 + ((i * 71) % 130), at: HUNT + 10 + i * 3, s: i % 3 ? 4 : 8, blink: (i * 37) % 90,
+  }));
+  function evade(from, done) {
+    const bar = { x: clamp(from.x, 100, W - 100), y: from.y };
+    /** A luz n: vem de um lado, para em cima da barra a farejar e vai-se embora. */
+    const lamp = (n, t) => {
+      const side = n ? 1 : -1;
+      const come = ease(ramp(t, 5 + n * 12, SEEN[0]));
+      const go = ease(ramp(t, SEEN[1] - n * 25, SAFE - 10));
+      return { x: bar.x + side * ((1 - come) * 900 + go * 1100) + Math.sin(t * 0.06 + n * 2) * (n ? 150 : 34) * (1 - go), top: W / 2 + side * 260 };
+    };
+    return scene({
+      end: BREAK + 150,
+      skipTo: BREAK,
+      done,
+      play(t) {
+        if (t < SEEN[1] && t > 40 && t % 28 === 0) { sfx('heart'); rumble(0.25, 60); }
+        if (t === SEEN[0]) sfx('screech');
+        for (const [at, , str, , , , who] of SAID) {
+          if (who === 'me') { if (t >= at && t < at + str.length * 2 && t % 6 === 0) sfx('wall'); } else if (t === at) { sfx(who === 'it' ? 'roar2' : 'roar'); rumble(0.5, 200); }
+        }
+        if (t > HUNT && t < HUNT + 140 && t % 9 === 0) sfx('clink');
+        if (t === BREAK || t === BREAK + 12) sfx('bone');
+        if (t === BREAK + 60) sfx('squish');
+      },
+      draw(t) {
+        const color = myColor();
+        ctx.fillStyle = `rgba(2,2,8,${ramp(t, 0, 40)})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let n = 0; n < 2 && t < SAFE; n++) {
+          const l = lamp(n, t);
+          const g = ctx.createLinearGradient(0, 0, 0, bar.y);
+          g.addColorStop(0, 'rgba(253,230,138,.05)');
+          g.addColorStop(1, 'rgba(253,230,138,.38)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(l.top - 10, 0);
+          ctx.lineTo(l.top + 10, 0);
+          ctx.lineTo(l.x + 100, bar.y + 40);
+          ctx.lineTo(l.x - 100, bar.y + 40);
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        for (const e of EYES) {
+          if (t < e.at || (t + e.blink) % 90 < 5) continue;
+          ctx.globalAlpha = 1 - ramp(t, BREAK + 60, BREAK + 110);
+          ctx.fillStyle = RED;
+          const h = e.s * ramp(t, e.at, e.at + 8);
+          const look = Math.sign(bar.x - e.x) * 2;
+          ctx.fillRect(e.x - e.s * 1.5 + look, e.y - h / 2, e.s, h);
+          ctx.fillRect(e.x + e.s * 0.5 + look, e.y - h / 2, e.s, h);
+        }
+        ctx.globalAlpha = 1;
+        for (const [at, to, str, x, y, s, who] of SAID) {
+          const n = t - at;
+          if (n < 0 || t > to) continue;
+          const a = 1 - ramp(t, to - 20, to);
+          if (who === 'me') typed(str, n, x, y, s, color, a);
+          else word(str, x, y, s, who === 'it' ? GREEN : RED, a, Math.max(0, 12 - n) + 1);
+        }
+        // a barra: apagada enquanto a luz a fareja, acesa quando se safa, e no fim três pedaços com olhos
+        const near = Math.abs(lamp(0, t).x - bar.x) < 130 && t < SAFE;
+        const lit = ramp(t, SAFE, SAFE + 20);
+        ctx.globalCompositeOperation = 'lighter';
+        const k = ease(ramp(t, BREAK, BREAK + 70));
+        if (lit) glow(bar.x + (HEAD_AT.x - 40 - bar.x) * k, bar.y + (HEAD_AT.y - bar.y) * k, color, 280, 0.35 * lit);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        for (let n = 0; n < 3; n++) {
+          const q = ease(ramp(t, BREAK + 16 - n * 8, BREAK + 72 - n * 8)); // a cauda vai à frente, para não se atropelarem
+          const wave = Math.sin(q * Math.PI * 4 - n) * 14 * Math.sin(q * Math.PI);
+          const x = bar.x + 40 - n * 40 + (HEAD_AT.x - bar.x - 40) * q;
+          const y = bar.y + (HEAD_AT.y - bar.y) * q + wave;
+          const shut = ramp(t, BREAK, BREAK + 14); // 0 = ainda é uma barra inteira
+          const w = 40 + ((n ? 28 : 36) - 40) * shut;
+          const h = LINE[0] + ((n ? 28 : 36) - LINE[0]) * shut;
+          const shiver = near ? rnd(-1.5, 1.5) : 0;
+          ctx.fillStyle = near || !lit ? '#6b7280' : color;
+          ctx.fillRect(x - w / 2 + shiver, y - h / 2, w, h);
+          if (n || t < BREAK + 72) continue;
+          ctx.fillStyle = '#ffffff';
+          for (const s of [-1, 1]) ctx.fillRect(x + 4, y + s * 10 - 4, 8, 8);
+        }
+      },
+    });
+  }
+
   // ==================================================================== nasce a cabeça
   const NEEDS = [ // [passo, texto, x, y, é uma ordem?]
-    [95, 'THERE IS SO MUCH OUT HERE.', W / 2, 90, false],
-    [175, 'A LINE CANNOT HOLD IT.', W / 2, 140, false],
+    [95, 'WE ATE EVERYTHING THEY LEFT.', W / 2, 90, false],
+    [175, 'A LINE CANNOT HOLD IT ALL.', W / 2, 140, false],
     [250, 'MUST GROW', 300, 330, true],
     [300, 'MUST IMPROVE', 980, 400, true],
     [350, 'MUST GROW', 330, 500, true],
@@ -164,7 +281,7 @@ window.GRUTA_BIRTH = (kit) => {
             if (n < 0) continue;
             const a = 1 - ramp(t, HUNGER - 30, HUNGER);
             if (order) word(str, x, y, 5, GREEN, a * (0.75 + 0.25 * Math.sin(n * 0.3)), Math.max(0, 12 - n) + 1);
-            else { const full = kit.textCanvas(str, color).textW * 4; const part = kit.textCanvas(str.slice(0, (n >> 1) + 1), color); ctx.globalAlpha = a; ctx.drawImage(part, Math.round(x - full / 2), y - 22, part.width * 4, part.height * 4); ctx.globalAlpha = 1; }
+            else typed(str, n, x, y, 4, color, a);
           }
           if (t >= HUNGER) { const n = t - HUNGER; word('HUNGER', W / 2, 150, 12 + Math.floor(n / 18), RED, ramp(n, 0, 10), 2 + n * 0.05); }
         }
@@ -175,9 +292,20 @@ window.GRUTA_BIRTH = (kit) => {
         const x = from.x + (W / 2 - from.x) * k;
         const y = from.y + (H / 2 - from.y) * k + fall * fall * 0.055;
         ctx.globalCompositeOperation = 'lighter';
-        glow(x, y, color, 300 + 200 * fat, 0.4);
+        glow(x, y, color, 300 + 200 * fat, 0.4 * (from.cells ? ramp(t, 60, 90) : 1));
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
+        if (from.cells && t < 84) { // a serpente enrola-se até ser uma linha, da cabeça para a cauda
+          const len = from.cells.length;
+          from.cells.forEach((q, i) => {
+            const e = ease(ramp(t, 10 + (i / len) * 28, 50 + (i / len) * 28));
+            const w = 28 + (LINE[0] - 28) * e;
+            const h = 28 + (LINE[1] / len + 1 - 28) * e;
+            ctx.fillStyle = color;
+            ctx.fillRect(q.x + (W / 2 - q.x) * e - w / 2, q.y + (H / 2 + ((i + 0.5) / len - 0.5) * LINE[1] - q.y) * e - h / 2, w, h);
+          });
+          return;
+        }
         if (t < HEAD - 25) {
           ctx.save();
           ctx.translate(x, y);
@@ -429,5 +557,5 @@ window.GRUTA_BIRTH = (kit) => {
     return { step, draw, debug: () => ({ t, phase, no, sel, gone: gone(), errors: errors.length }) };
   }
 
-  return { grow, body, SKINS };
+  return { evade, grow, body, SKINS, HEAD_AT };
 };

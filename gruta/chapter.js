@@ -1,5 +1,5 @@
 // O que é igual em todos os capítulos novos da história: textos, vidas, limpar o nível, morrer, a onda que
-// muda os gráficos e a escolha do modificador. Cada capítulo (snake.js, maze.js, space.js) só tem o seu jogo.
+// muda os gráficos e a escolha do modificador. Cada capítulo (maze.js, space.js, snake.js) só tem o seu jogo.
 //
 // def:
 //   id, name, grid | free      como em "modos de jogo" (game.js)

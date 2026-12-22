@@ -13,11 +13,10 @@ window.GRUTA_DOUBT = (kit) => {
   const SCENES = {
     flat: [['me', 'I HAVE A BODY NOW.'], ['me', 'WHY DOES IT FEEL EMPTY?'], ['it', 'BECAUSE IT IS.'], ['it', 'FILL IT.']],
     crossing: [['me', 'THEY RUN WHEN THEY SEE ME.'], ['me', 'DID I DO SOMETHING WRONG?'], ['it', 'NO.'], ['it', 'YOU ARE STILL SMALL.']],
-    snake: [['me', 'MUST WE KEEP GOING, REND ALL THIS FLESH?'], ['it', 'YES'], ['it', 'WE NEED TO KEEP GROWING.']],
-    maze: [['it', 'I HUNGER.'], ['it', 'WE HUNGER.'], ['me', 'SINCE WHEN ARE WE... WE?'], ['it', 'WE MUST GROW.'], ['it', 'MORE']],
-    space: [['me', 'I CAN HEAR ALL OF THEM INSIDE ME.'], ['me', 'WHY ARE THEY NOT SCREAMING?'], ['it', 'THEY ARE HELPING.']],
+    maze: [['me', 'MUST WE KEEP GOING, REND ALL THIS FLESH?'], ['it', 'YES'], ['it', 'WE NEED TO KEEP GROWING.']],
+    space: [['it', 'I HUNGER.'], ['it', 'WE HUNGER.'], ['me', 'SINCE WHEN ARE WE... WE?'], ['it', 'WE MUST GROW.'], ['it', 'MORE']],
     city: [['me', 'THE SKY IS EMPTY NOW.'], ['me', 'THERE ARE HOUSES DOWN THERE. THE LIGHTS ARE ON.'], ['me', 'COULD WE STOP?'], ['it', 'COULD WE STOP BEING HUNGRY?'], ['me', '...NO.']],
-    swarm: [['me', 'I CANNOT TELL WHICH OF US IS SPEAKING.'], ['it', 'GOOD.'], ['it', 'ONE BODY WAS NEVER ENOUGH.']],
+    swarm: [['me', 'I CAN HEAR ALL OF THEM INSIDE ME.'], ['me', 'WHY ARE THEY NOT SCREAMING?'], ['it', 'THEY ARE HELPING.'], ['it', 'ONE BODY WAS NEVER ENOUGH.']],
     end: [['me', 'THERE IS NO ONE LEFT TO ASK.'], ['me', 'ARE WE FULL?'], ['it', 'NO.']],
   };
   const ANY = [['me', 'IS IT ENOUGH?'], ['it', 'MORE']]; // jogo sem conversa própria
@@ -29,7 +28,7 @@ window.GRUTA_DOUBT = (kit) => {
   /** no = jogos já passados com corpo; id = o jogo que vem a seguir, ou 'end'. */
   return (no, id, done) => {
     const lines = SCENES[id] || ANY;
-    const armed = G.run.armed && id !== 'flat' && id !== 'crossing'; // a arma só é oferecida no capítulo 3
+    const armed = G.run.armed && id !== 'flat' && id !== 'crossing'; // a arma só é oferecida no fim da grelha
     let at = 25;
     const plan = lines.map(([who, str]) => {
       const q = { who, str, t0: at, s: who === 'it' ? (str.length < 8 ? 9 : 6) : 4 };

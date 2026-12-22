@@ -1,4 +1,4 @@
-// Modo história, capítulo 3: esconder-se entre blocos que caem.
+// Modo história, capítulo 4: esconder-se entre blocos que caem.
 //
 // És a peça que nasceu da raquete (uma linha com cabeça) e vais caindo. No monte de baixo há um buraco com a tua forma:
 // roda, encaixa-te nele e pareces só mais um bloco. Depois passa a luz: se sobrar um bocado de fora, veem-te.
