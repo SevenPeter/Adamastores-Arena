@@ -160,7 +160,15 @@ body.touch-on .tfs { display: block; }
 }
 .tdash { right: max(18px, env(safe-area-inset-right)); --c: #f472b6; }
 .tjump { right: calc(max(18px, env(safe-area-inset-right)) + 90px); --c: #4ade80; }
-.can-dash .tdash, .can-jump .tjump { display: flex; }
+.tgrab {
+  position: absolute;
+  display: none;
+  bottom: max(48px, calc(env(safe-area-inset-bottom) + 30px));
+  right: max(18px, env(safe-area-inset-right));
+  border-radius: 50%;
+  --c: #ff4fa3;
+}
+.can-dash .tdash, .can-jump .tjump, .can-grab .tgrab { display: flex; }
 
 .trotate {
   display: none;

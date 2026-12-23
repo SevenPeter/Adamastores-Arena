@@ -205,6 +205,37 @@ Tabuleiro isométrico de 11 × 11 casas: andas casa a casa e todos usam a Pistol
 
 "Cima" no tabuleiro é a diagonal cima-direita do ecrã; nos primeiros segundos as casas à tua volta mostram as teclas.
 
+## Autoclismo
+
+Terceiro jogo, visto de cima, que se abre ao **limpar o nível 25 da Gruta**. Fica depois no menu inicial (até lá o botão é `???`).
+
+- Cena de abertura: ao fim de 25 níveis sem ir à casa de banho, o **Dom Folha Dupla**, um rolo de papel higiénico que fala, rouba-te
+  os modificadores todos (são mesmo os teus que se veem a voar). Backspace, B ou um toque em "saltar cena" salta-a.
+- São **5 andares**. Um golpe mata, a ti e a eles. Morrer não gasta vidas: repete-se só o andar (no chefe, a partir de metade da vida dele fica guardado).
+- Com o andar limpo, volta-se à sanita e puxa-se o autoclismo. A nota (de LIXA a FOLHA TRIPLA PERFUMADA) conta o combo, o tempo e as mortes.
+- Ao vencer o Dom recuperas tudo e a partida continua na escolha de modificadores grandes, a caminho do nível 26. Os pontos somam à partida.
+  Se entraste pelo menu, voltas ao menu. O recorde é guardado à parte.
+
+| Arma | Como funciona |
+|---|---|
+| Punhos | Só derrubam; acaba-se com quem está no chão |
+| Desentupidor, Piaçaba | Corpo a corpo; a piaçaba chega mais longe e é mais lenta |
+| Chinelo da Mãe | Atira-se e salta para mais dois inimigos |
+| Doseador de Sabão, Ambientador, Secador | Tiro a tiro, leque curto e rajada. Fazem barulho e chamam quem ouvir |
+
+- As armas apanham-se a passar por cima, e qualquer arma atirada derruba. Abrir uma porta em cima de alguém também.
+- Inimigos: rolos (corpo a corpo), guardanapos (disparam), rolos de cozinha (aguentam 3) e toalhetes húmidos (muito rápidos).
+
+| Ação | Teclado e rato | Comando Xbox | Telemóvel |
+|---|---|---|---|
+| Andar | `W` `A` `S` `D` | Analógico esquerdo / D-pad | Joystick da esquerda |
+| Apontar | Rato (ou setas) | Analógico direito | Joystick da direita |
+| Atacar | Botão esquerdo, setas ou `Espaço` | RT, RB ou X | Joystick da direita |
+| Atirar ou trocar a arma | Botão direito, `E`, `F` ou `Shift` | LT, LB ou A | Botão ATIRAR |
+
+Os andares são texto, em `flush-maps.js`. As falas estão em `OPENING` e `ENDING`, em `flush-film.js`. Armas, inimigos e frases estão no topo de `flush.js`.
+O nível que o abre é `FLUSH_LEVEL`, em `game.js`.
+
 ## Modo história
 
 Botão **STORY MODE** no menu inicial. És uma coisa sem corpo que fica com o poder de tudo o que derrota. Perder as
@@ -317,6 +348,9 @@ As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no 
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
+flush.js      o Autoclismo: campo, inimigos, armas e o Dom Folha Dupla
+flush-maps.js os andares do Autoclismo, em texto
+flush-film.js as cenas do Autoclismo
 mind.js       as palavras da história: a visão que acaba em "GROW" e o fundo dos modificadores
 flat.js       a grelha vista de cima do modo história (capítulo 5) e a rotação para o isométrico
 voices.js     as frases dos inimigos na história
@@ -357,7 +391,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 No menu inicial, escreve `dev` no teclado. Escolhes:
 
-- **Modo**: Story, Gruta ou Crossing (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta, Crossing ou Autoclismo (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
