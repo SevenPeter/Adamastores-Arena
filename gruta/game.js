@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.28'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.29'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -31,6 +31,7 @@
   const FLYER_FLOOR = 430; // os voadores nunca descem abaixo disto (nunca nos tocam)
   const DARK = '#0d0f1a';
   // Movimentos que se desbloqueiam na Gruta, cada um com o monstro que o pede
+  const FLUSH_LEVEL = 25; // limpar este nível abre o Autoclismo (flush.js)
   const DASH_LEVEL = 10; // dash e Banana Voadora (o nível do Rex)
   const JUMP_LEVEL = 15; // salto e Coco Martelo
   const DASH_T = 12; // passos que dura o dash
@@ -165,19 +166,49 @@
     flesh: [95, 28, 0.55, 'sawtooth', 0.2],
     squish: [260, 60, 0.12, 'triangle', 0.14],
     error: [196, 185, 0.16, 'square', 0.07],
+    // Autoclismo ('noise' = ruído filtrado, a frequência é a do filtro)
+    swing: [2600, 700, 0.12, 'noise', 0.25],
+    rip: [5200, 1400, 0.24, 'noise', 0.5],
+    thud: [420, 110, 0.16, 'noise', 0.8],
+    spray: [6500, 2600, 0.22, 'noise', 0.4],
+    soap: [760, 210, 0.1, 'square', 0.07],
+    dryer: [340, 180, 0.07, 'sawtooth', 0.07],
+    door: [160, 70, 0.14, 'square', 0.1],
+    flush: [2600, 160, 1.7, 'noise', 0.9],
+    talkHero: [300, 330, 0.04, 'square', 0.035],
+    talkDom: [125, 105, 0.06, 'sawtooth', 0.07],
   };
+  let noiseBuf = null;
+  function noiseBuffer() {
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  }
   function sfx(name) {
     if (!ac || ac.state !== 'running') return;
     const [f0, f1, dur, type, vol] = SOUNDS[name];
     const t = ac.currentTime;
-    const o = ac.createOscillator();
     const g = ac.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ac.destination);
+    const o = type === 'noise' ? ac.createBufferSource() : ac.createOscillator();
+    let pitch = o.frequency;
+    if (type === 'noise') {
+      o.buffer = noiseBuffer();
+      o.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      pitch = f.frequency;
+      o.connect(f).connect(g).connect(ac.destination);
+    } else {
+      o.type = type;
+      o.connect(g).connect(ac.destination);
+    }
+    pitch.setValueAtTime(f0, t);
+    pitch.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -205,6 +236,7 @@
     gr: ['ArrowRight', 'KeyL'],
     gf: ['Space'],
     dash: ['ShiftLeft', 'ShiftRight'],
+    grab: ['KeyE', 'KeyF', 'ShiftLeft', 'ShiftRight'], // apanhar ou atirar a arma (mode.brawl)
     jump: ['Space'], // só com o salto desbloqueado; aí o Espaço deixa de disparar para cima (ver poll)
   };
   /**
@@ -227,7 +259,7 @@
   const verticalPlay = () => !!mode && mode.vertical && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
   let stickY = 0; // -1 cima .. 1 baixo
   // Modos livres (mode.free): anda-se e dispara-se em qualquer ângulo; ver vec().
-  const freePlay = () => !!mode && mode.free && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
+  const freePlay = () => !!mode && mode.free && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.film;
   let padVec = { move: null, fire: null };
   // Dash e salto: só na Gruta e só depois de desbloqueados.
   const cavePlay = () => !!mode && mode.id === 'cave' && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.cut;
@@ -293,8 +325,13 @@
         stick('move', ax, gp.axes[1] || 0);
         stick('fire', gp.axes[2] || 0, gp.axes[3] || 0);
         [12, 15, 13, 14].forEach((b, i) => { if (btn(b)) s[MOVE4[i]] = true; });
-        [3, 1, 0, 2].forEach((b, i) => { if (btn(b)) s[FIRE4[i]] = true; });
-        if ([4, 5, 6, 7].some(btn)) s.gf = true;
+        if (mode.brawl) { // o analógico direito só aponta: RT/RB/X atacam, LT/LB/A apanham e atiram a arma
+          if ([2, 5, 7].some(btn)) s.gf = true;
+          if ([0, 4, 6].some(btn)) s.grab = true;
+        } else {
+          [3, 1, 0, 2].forEach((b, i) => { if (btn(b)) s[FIRE4[i]] = true; });
+          if ([4, 5, 6, 7].some(btn)) s.gf = true;
+        }
         if (btn(9)) s.pause = true;
         if (gp.buttons.some((b) => b && b.pressed) || padVec.move || padVec.fire) { usingPad = true; ensureAudio(); }
         continue;
@@ -368,6 +405,15 @@
     clicks.push({ x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H });
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Rato durante o jogo (mode.brawl): posição, botões e quando mexeu pela última vez
+  const mouse = { x: W / 2, y: H / 2, left: false, right: false, t: -9999 };
+  const mouseEvent = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const r = canvas.getBoundingClientRect();
+    Object.assign(mouse, { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H, left: !!(e.buttons & 1), right: !!(e.buttons & 2), t: G.tick });
+  };
+  for (const k of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(k, mouseEvent);
+  addEventListener('blur', () => { mouse.left = mouse.right = false; });
 
   function goFullscreen() {
     const d = document.documentElement;
@@ -509,6 +555,7 @@
     touchButton(touchRoot, 'pause', 'II', '', 'tpause');
     touchButton(touchRoot, 'dash', '»', 'DASH', 'tdash');
     touchButton(touchRoot, 'jump', '▲', 'SALTO', 'tjump');
+    touchButton(touchRoot, 'grab', '✋', 'ATIRAR', 'tgrab');
 
     const corner = el('div', 'tcorner', document.body);
     const fs = el('button', 'tsmall tfs', corner, '⛶');
@@ -529,10 +576,11 @@
     setTouch(touchOn, false);
   }
   function syncTouch() {
-    const show = touchOn && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
+    const show = touchOn && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.film;
     touchRoot.classList.toggle('nofire', !!mode && (!!mode.noGun || !G.run.armed));
     touchRoot.classList.toggle('can-dash', canDash());
     touchRoot.classList.toggle('can-jump', canJump());
+    touchRoot.classList.toggle('can-grab', !!mode && !!mode.brawl);
     touchRoot.classList.toggle('slide', !!mode && !!mode.vertical);
     if (touchRoot.classList.contains('show') !== show) {
       touchRoot.classList.toggle('show', show);
@@ -549,6 +597,7 @@
     paused: false,
     story: null, // realizador do modo história (ver story.js); null nos outros modos
     ask: null, // pergunta por cima do jogo: { step(), draw() }; enquanto estiver aberta o campo para
+    film: false, // true = o modo está a mostrar uma cena: não há joysticks e o A confirma
     after: null, // o que fazer quando este passo acabar (ver later)
     modeSel: 0, // botão de modo escolhido no menu inicial
     run: null, // a partida: tudo o que passa de um modo para o outro
@@ -565,6 +614,7 @@
   //   grid                true = anda-se em 4 direções numa grelha isométrica; 'square' = numa grelha vista de cima
   //   noGun               true = neste modo não se dispara
   //   free                true = anda-se e dispara-se em qualquer ângulo (kit.vec)
+  //   brawl               true (com free) = aponta-se com o analógico direito ou o rato e ataca-se à parte; há botão de apanhar/atirar
   //   vertical            true = só se anda para cima e para baixo (mu/md, analógico ou dedo)
   //   ownHud              true = o modo desenha o ecrã todo (sem barra do topo nem "NÍVEL N")
   //   voices()            inimigos que podem falar no modo história: [{ at(), ok() }] (ver voices.js)
@@ -2595,6 +2645,12 @@
   const dealCards = (big) => G.run.dealCards(big, mode.weapon());
   function openPick() {
     if (G.story && G.story.cleared()) return; // a história decide o que vem a seguir
+    if (mode.id === 'cave' && G.level === FLUSH_LEVEL && !G.run.flushDone) { // roubam-te os poderes: vai buscá-los
+      G.run.flushDone = true;
+      if (!G.devRun) store.set('flush', '1');
+      later(() => enterMode('flush'));
+      return;
+    }
     const big = G.run.bigNext();
     G.bossReward = false;
     const cards = dealCards(big);
@@ -2705,6 +2761,13 @@
     const f = G.after;
     G.after = null;
     if (f) f();
+  }
+  /** Fim do Autoclismo: volta-se à escolha que tinha ficado por fazer, ou ao menu se se entrou por lá. */
+  function endFlush(score) {
+    if (score > bestOf('flush') && !G.devRun) store.set(bestKey('flush'), score);
+    if (!G.run.flushDone) { toTitle(); return; }
+    enterMode('cave');
+    openPick();
   }
   /** Adia uma troca de modo ou uma pergunta para o fim do passo, quando já ninguém está a usar o campo. */
   const later = (f) => { G.after = f; };
@@ -2874,10 +2937,12 @@
   // ==================================================================== menus
   // Botões por baixo dos heróis: um por modo de jogo
   const MODE_BTNS = [
-    { id: 'story', label: 'STORY MODE', x: 184, y: 596, w: 288, h: 60 },
-    { id: 'cave', label: 'JOGAR', x: 496, y: 596, w: 288, h: 60 },
-    { id: 'crossing', label: 'CROSSING MODE', x: 808, y: 596, w: 288, h: 60 },
+    { id: 'story', label: 'STORY MODE', x: 104, y: 596, w: 250, h: 60 },
+    { id: 'cave', label: 'JOGAR', x: 378, y: 596, w: 250, h: 60 },
+    { id: 'crossing', label: 'CROSSING MODE', x: 652, y: 596, w: 250, h: 60 },
+    { id: 'flush', label: 'AUTOCLISMO', x: 926, y: 596, w: 250, h: 60 },
   ];
+  const locked = (id) => id === 'flush' && store.get('flush', '') !== '1';
   const BTN_RESUME = { x: 496, y: 340, w: 288, h: 56 };
   const BTN_QUIT = { x: 496, y: 412, w: 288, h: 56 };
   const BTN_AGAIN = { x: 340, y: 520, w: 288, h: 60 };
@@ -2969,6 +3034,7 @@
       HEROES.forEach((h, i) => { if (hit(c, heroCard(i))) { G.hero = i; sfx('select'); } });
       MODE_BTNS.forEach((b, i) => { if (hit(c, b)) { G.modeSel = i; start = true; } });
     }
+    if (start && locked(MODE_BTNS[G.modeSel].id)) { sfx('error'); return; }
     if (start) { store.set('hero', G.hero); store.set('mode', MODE_BTNS[G.modeSel].id); ensureAudio(); sfx('level'); newGame(MODE_BTNS[G.modeSel].id); }
   }
 
@@ -3112,6 +3178,7 @@
     '·': '00000 00000 00000 01100 01100 00000 00000', "'": '00100 00100 01000 00000 00000 00000 00000',
     '%': '11000 11001 00010 00100 01000 10011 00011', '×': '00000 10001 01010 00100 01010 10001 00000',
     '=': '00000 00000 11111 00000 11111 00000 00000', '#': '01010 11111 01010 01010 01010 11111 01010',
+    '"': '01010 01010 01010 00000 00000 00000 00000',
     '←': '00000 00100 01000 11111 01000 00100 00000', '→': '00000 00100 00010 11111 00010 00100 00000',
     '↑': '00100 01110 10101 00100 00100 00100 00000', '↓': '00000 00100 00100 00100 10101 01110 00100',
     '▲': '00000 00100 00100 01110 01110 11111 00000', '◀': '00010 00110 01110 11110 01110 00110 00010',
@@ -4438,10 +4505,10 @@
     ctx.fillRect(0, 0, W, H);
     titleText('MODO DEV', W / 2, 90, 8, '#a3e635', '#16a34a');
     const story = devMode(d).levels ? devMode(d) : null;
-    text(story ? 'COMEÇA LOGO A SEGUIR AO NÍVEL ANTERIOR (COR, ARMA E MODIFICADORES AO CALHAS)' : 'OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
+    text(story && story.id === 'flush' ? 'O 1 COMEÇA PELA CENA DO ROUBO · OS OUTROS VÃO DIRETOS AO ANDAR' : story ? 'COMEÇA LOGO A SEGUIR AO NÍVEL ANTERIOR (COR, ARMA E MODIFICADORES AO CALHAS)' : 'OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
     const vals = {
       mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
-      level: story ? ['NÍVEL DA HISTÓRIA', story.levelName(d.level)] : ['NÍVEL INICIAL', String(d.level)],
+      level: story ? [story.id === 'flush' ? 'ANDAR' : 'NÍVEL DA HISTÓRIA', story.levelName(d.level)] : ['NÍVEL INICIAL', String(d.level)],
       ante: ['PARADA AUMENTADA', story ? '-' : d.ante ? 'SIM' : 'NÃO'],
       boss: ['CHEFE', story ? '-' : devMode(d).id !== 'cave' ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
       play: ['JOGAR', ''],
@@ -4498,18 +4565,19 @@
     const hero = HEROES[G.hero];
     const sel = MODE_BTNS[G.modeSel].id;
     const wpn = sel === 'cave' ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
-    const blurb = MODES[sel].blurb || { name: `ARMA: ${wpn.name}`, desc: wpn.desc };
+    const shut = locked(sel);
+    const blurb = shut ? { name: '???', desc: `Limpa o nível ${FLUSH_LEVEL} da Gruta para descobrir` } : MODES[sel].blurb || { name: `ARMA: ${wpn.name}`, desc: wpn.desc };
     text(blurb.name, W / 2, 496, 3, hero.color, 'center');
     text(blurb.desc, W / 2, 528, 2, '#e2e8f0', 'center');
 
     // controlos
-    const lines = sel !== 'cave' ? MODES[sel].help(touchOn) : touchOn
+    const lines = shut ? [] : sel !== 'cave' ? MODES[sel].help(touchOn) : touchOn
       ? ['TELEMÓVEL: ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
       : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
     lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
     if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
-    MODE_BTNS.forEach((b, i) => button(b, b.label, i === G.modeSel && (t >> 4) % 2 === 0));
+    MODE_BTNS.forEach((b, i) => button(b, locked(b.id) ? '???' : b.label, i === G.modeSel && (t >> 4) % 2 === 0));
     text('▶', MODE_BTNS[G.modeSel].x - 20, 616, 3, '#fde047', 'center');
     text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER E DEPOIS NO MODO DE JOGO' : '←/→ ESCOLHE O ADAMASTOR · ↑/↓ ESCOLHE O MODO · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
     const bests = MODE_BTNS.filter((b) => bestOf(b.id)).map((b) => `${MODES[b.id].name}: ${bestOf(b.id)}`);
@@ -4549,8 +4617,8 @@
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
-    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, MODES, enterMode, nextLevel, randomCard, later, button, hit, clicks,
-    vec,
+    drawParts, drawTexts, bloomShots, shakeScreen, drawWorld, titleText, textCanvas, toTitle, endFlush, MODES, enterMode, nextLevel, randomCard, later, button, hit, clicks,
+    vec, mouse, music, modTags, padAim: () => padVec.fire, touchAim: () => touch.vec.fire,
     steer: () => ({ stick: stickY, touchY: touch.y }),
   };
   for (const make of Object.values(window.GRUTA_MODES)) { const m = make(kit); MODES[m.id] = m; }
