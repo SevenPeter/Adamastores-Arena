@@ -12,7 +12,7 @@
 window.GRUTA_ARMS = (kit, f) => {
   'use strict';
 
-  const { G, PX, HEROES, WEAPONS, BOOM_SPEED, BEAM_HALF, ctx, clamp, rnd, pick, snap, sfx, rumble, burst, flashAt, glow } = kit;
+  const { G, PX, HEROES, WEAPONS, BOOM_SPEED, RICO_RANGE, ricochet, BEAM_HALF, ctx, clamp, rnd, pick, snap, sfx, rumble, burst, flashAt, glow } = kit;
   const run = () => G.run;
   const [X0, Y0, X1, Y1] = f.box;
   const ORB_R = 64;
@@ -138,6 +138,19 @@ window.GRUTA_ARMS = (kit, f) => {
     }
     if (s.life !== undefined && --s.life <= 0) s.dead = true;
   }
+  /** Ricochete: salta para o monstro mais perto em que este tiro ainda não bateu. */
+  function hop(s) {
+    if (!(s.bounce > 0) || s.back) return false;
+    const tg = nearest(s, (m) => !s.hit.has(m));
+    if (!tg || Math.hypot(tg.x - s.x, tg.y - s.y) > RICO_RANGE) return false;
+    const v = Math.hypot(s.vx, s.vy);
+    const [ux, uy] = ricochet(s, tg.x - s.x, tg.y - s.y);
+    s.vx = ux * v;
+    s.vy = uy * v;
+    burst(s.x, s.y, [s.color, '#ffffff'], 4, 2);
+    sfx('clink');
+    return true;
+  }
   function flyShot(s) {
     steerShot(s);
     const n = Math.ceil(Math.hypot(s.vx, s.vy) / 10) || 1;
@@ -146,23 +159,13 @@ window.GRUTA_ARMS = (kit, f) => {
       const ny = s.y + s.vy / n;
       if (s.type === 'boom' ? !s.back && solid(nx, ny) : solid(nx, ny)) {
         if (s.type === 'boom') { s.back = true; s.vx *= 0.25; s.vy *= 0.25; return; }
-        if (!(s.bounce > 0)) { s.dead = true; burst(s.x, s.y, [s.color, '#ffffff'], 3, 2); return; }
-        s.bounce--;
-        const hx = solid(nx, s.y);
-        const hy = solid(s.x, ny);
-        if (hx || !hy) s.vx = -s.vx;
-        if (hy || !hx) s.vy = -s.vy;
-        s.a = Math.atan2(s.vy, s.vx);
-        s.front = [Math.cos(s.a), Math.sin(s.a)];
-        s.hit = null;
-        sfx('clink');
+        s.dead = true;
+        burst(s.x, s.y, [s.color, '#ffffff'], 3, 2);
         return;
       }
       s.x = nx;
       s.y = ny;
       if (f.wrap && s.type !== 'boom' && out(s.x, s.y)) {
-        // sem paredes, o Ricochete dá mais alcance em vez de bater
-        if (s.bounce > 0 && s.life !== undefined) { s.bounce--; s.life += 30; }
         s.x = X0 + ((s.x - X0 + (X1 - X0)) % (X1 - X0));
         s.y = Y0 + ((s.y - Y0 + (Y1 - Y0)) % (Y1 - Y0));
       }
@@ -172,6 +175,7 @@ window.GRUTA_ARMS = (kit, f) => {
         if ((s.hit && s.hit.has(m)) || gap(m, s.x, s.y) > pad) continue;
         (s.hit ||= new Set()).add(m);
         hurt(m);
+        if (hop(s)) return;
         spend(s);
       }
       for (const b of f.bolts()) {

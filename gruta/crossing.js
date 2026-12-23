@@ -14,7 +14,7 @@ window.GRUTA_MODES.crossing = (kit) => {
   'use strict';
 
   const {
-    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
+    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, RICO_RANGE, ricochet, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
     clamp, rnd, pick, snap, held, pressed, sfx, rumble, burst, flashAt, popText, dot, glow, text,
   } = kit;
 
@@ -294,21 +294,25 @@ window.GRUTA_MODES.crossing = (kit) => {
       }
     }
     if (outside(sh.c + sh.vc, sh.r + sh.vr)) {
-      if (sh.bounce > 0) { // Ricochete: aqui as paredes são as quatro beiras do tabuleiro
-        sh.bounce--;
-        if (outside(sh.c + sh.vc, clamp(sh.r, 0, ROWS - 1))) sh.vc = -sh.vc;
-        if (outside(clamp(sh.c, 0, COLS - 1), sh.r + sh.vr)) sh.vr = -sh.vr;
-        sh.hit = null;
-        if (sh.life !== undefined) sh.life = Math.max(sh.life, 30);
-        if (sh.type === 'missile') { sh.a = Math.atan2(sh.vr, sh.vc); sh.front = [Math.cos(sh.a), Math.sin(sh.a)]; }
-        const s = iso(sh.c, sh.r, LIFT);
-        burst(s.x, s.y, [sh.color, '#ffffff'], 4, 2);
-        sfx('clink');
-      } else sh.dead = true;
+      sh.dead = true;
     }
     if (sh.life !== undefined && --sh.life <= 0) sh.dead = true;
   }
 
+  /** Ricochete: salta para o monstro mais perto em que este tiro ainda não bateu. */
+  function hop(sh) {
+    if (!(sh.bounce > 0) || sh.back) return false;
+    const tg = nearest(sh, (m) => !sh.hit.has(m));
+    if (!tg || gridDist(tg, sh) > RICO_RANGE * UNIT) return false;
+    const v = Math.hypot(sh.vc, sh.vr);
+    const [uc, ur] = ricochet(sh, tg.c - sh.c, tg.r - sh.r);
+    sh.vc = uc * v;
+    sh.vr = ur * v;
+    const s = iso(sh.c, sh.r, LIFT);
+    burst(s.x, s.y, [sh.color, '#ffffff'], 4, 2);
+    sfx('clink');
+    return true;
+  }
   /** O tiro acertou: o bumerangue segue sempre; os outros seguem se ainda puderem perfurar. */
   function spendShot(sh) {
     if (sh.type === 'boom') return;
@@ -323,7 +327,7 @@ window.GRUTA_MODES.crossing = (kit) => {
       if ((sh.hit && sh.hit.has(m)) || gridDist(sh, m) > m.rad + pad) continue;
       (sh.hit ||= new Set()).add(m);
       damage(m);
-      spendShot(sh);
+      if (!hop(sh)) spendShot(sh);
     }
     for (const b of S.bolts) {
       if (sh.dead) return;

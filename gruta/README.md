@@ -37,6 +37,8 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 | Medusa Elétrica (dispara na diagonal) | 250 |
 | Rastejante (sai das grutas laterais) | 200 |
 | Gopher Escavador (túnel, depois de aumentar a parada) | 300 |
+| Banana Voadora (a partir do nível 10) | 275 |
+| Coco Martelo (a partir do nível 15) | 350 |
 
 ## Armas
 
@@ -102,6 +104,18 @@ Um T-Rex com um laser na cabeça.
 - Música: "Ignis" (Akroasis) ao dobro da velocidade e em 8 bits, só instrumental (sem voz) (`audio/boss-ignis.mp3`). Se o ficheiro não carregar,
   toca uma música chiptune feita no jogo.
 
+## Movimentos que se desbloqueiam
+
+Só na Gruta. Os níveis são `DASH_LEVEL` e `JUMP_LEVEL`, em `game.js`.
+
+- **Dash (nível 10):** arrancas uns 260 px para o lado para onde andas (ou para onde olhas), atravessas monstros e tiros e ficas
+  invencível até um instante depois. Recarrega em 1 s (a barrinha por baixo dos pés). Também dá no ar.
+- **Salto (nível 15):** passas por cima do que vem pelo chão (ondas de choque, rastejantes, garras dos gophers). Podes disparar no ar.
+- **Banana Voadora (nível 10):** paira por cima de ti, invencível. Quando treme (`!`) larga a banana a direito para baixo: sai de lá.
+  Fica só a casca com as asas, que já leva tiros, voa como os outros e dispara sempre na diagonal.
+- **Coco Martelo (nível 15):** vem pelo chão, para a meia distância e levanta os punhos (`!`). Quando bate no chão sai uma onda de
+  choque na tua direção, que os tiros não desfazem: salta (ou usa o dash).
+
 ## Aumentar a parada
 
 Depois de limpar o nível 5, o ecrã de escolha mostra também o botão **AUMENTAR A PARADA!** (↓ ou M para lá chegar,
@@ -138,7 +152,6 @@ Pequenos (acumulam):
 | +1 Projétil | Só aparece nas cartas uma vez a cada 3 níveis. Mais um tiro em leque. O leque tem 10° por cada projétil extra, com os tiros a 10° uns dos outros: 1 extra = 85° e 95°; 5 extras = 65°, 75°, 85°, 95°, 105°, 115°. Nunca dispara abaixo da horizontal: o leque roda para cima. A caçadeira ganha balas e abre +5° de cada lado; o laser ganha mais um raio (a 20°). |
 | Regeneração | +1 vida a cada 100 mortes (2 = a cada 50, 3 = a cada 34...) |
 | Gatilho Leve | Dispara 15% mais depressa |
-| Ricochete | Os tiros fazem ricochete +1 vez no teto e nas paredes (máx. 3) |
 | Perfurantes | Cada tiro atravessa +1 monstro |
 | Balas Gordas | Tiros maiores, mais fáceis de acertar |
 | Escudo de Faíscas | Aguenta 1 golpe; recarrega em 30 s (mais rápido com mais) e no início de cada nível |
@@ -156,6 +169,7 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 | Munição Explosiva | Monstro morto a tiro explode com o tamanho dele (sem reação em cadeia) |
 | Torreta | Torreta no chão que, de vez em quando, dispara a direito para o monstro mais perto |
 | Fonte da Juventude | Aparece de vez em quando: +1 vida e 5 s invencível |
+| Ricochete | Cada tiro que acerta num monstro salta para o monstro mais perto, até 2 vezes. Não bate nas paredes nem no teto. O laser não faz ricochete, por isso a carta só sai ao Pires se tiver outra arma na Dupla Arma |
 | Rambo! | Podes disparar enquanto andas |
 | Órbitas | 3 esferas à tua volta desfazem raios e magoam monstros |
 
@@ -178,7 +192,7 @@ Tabuleiro isométrico de 11 × 11 casas: andas casa a casa e todos usam a Pistol
 | Medusa Elétrica | Nas duas diagonais |
 
 - Na fila do meio e nas margens não andam monstros, mas os raios passam. Cada travessia vale 500 pontos.
-- Os modificadores são os mesmos da gruta. O Ricochete bate nas beiras do tabuleiro, a Dupla Arma dispara sempre para o
+- Os modificadores são os mesmos da gruta. A Dupla Arma dispara sempre para o
   lado oposto e o Caos dispara para qualquer lado (360°).
 - "Aumentar a parada" traz o Gopher, que escava por baixo da casa onde estás. Ainda não há chefes neste modo.
 - O recorde é guardado à parte.
@@ -276,8 +290,7 @@ cada capítulo a escolha é de **modificadores grandes**.
 | 9. Cidade | 25-27 | És um gigante: andas pelos prédios dentro e eles desfazem-se. Saltar faz tremer o chão | Tanques e voadores. Só os raios te magoam |
 | 10. Enxame | 28-30 | Os invasores somos nós: mexes um enxame inteiro, que dispara para baixo | Cada raio leva um de nós; cada defensor destruído junta-se a nós. No 30 está o último canhão deles |
 
-- Disparar atrasa o enxame, e para-te nos outros (menos com o **Rambo!**). Todos os modificadores funcionam em todos; na
-  Órbita não há paredes, por isso o Ricochete dá mais alcance aos tiros.
+- Disparar atrasa o enxame, e para-te nos outros (menos com o **Rambo!**). Todos os modificadores funcionam em todos.
 - Teclado: `WASD` anda, setas disparam, `Espaço` dispara em frente. Comando: os dois analógicos. Telemóvel: os dois joysticks.
 - Depois do último nível aparece "TO BE CONTINUED".
 
@@ -334,6 +347,8 @@ Um modo novo é um ficheiro que se regista em `GRUTA_MODES` e cumpre o contrato 
 | Disparar à esquerda | `←`, `J` (ou `Q`) | X, LB ou LT | Joystick da direita para a esquerda |
 | Disparar à direita | `→`, `L` (ou `E`) | B, RB ou RT | Joystick da direita para a direita |
 | Disparar para baixo (depois de aumentar a parada) | `M`, `↓` ou `S` | A, ↓ no D-pad ou analógico direito | Joystick da direita para baixo |
+| Dash (nível 10) | `Shift` | RT (deixa de disparar à direita) | Botão `»` |
+| Salto (nível 15) | `Espaço` (deixa de disparar para cima) | LT (deixa de disparar à esquerda) | Botão `▲` |
 | Pausa | `Esc` ou `P` | Menu (☰) | II |
 
 Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado no browser.
