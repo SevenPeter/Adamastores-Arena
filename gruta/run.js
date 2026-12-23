@@ -53,7 +53,6 @@ window.GRUTA_CORE = (() => {
     dmg: { name: 'Dano', desc: ['+10% de dano', 'em cada tiro'], max: 5, color: '#ef4444' },
     regen: { name: 'Regeneração', desc: ['+1 vida a cada', '100 mortes', '(mais: menos mortes)'], max: 4, color: '#4ade80' },
     rate: { name: 'Gatilho Leve', desc: ['disparas 15%', 'mais depressa'], max: 5, color: '#f472b6' },
-    bounce: { name: 'Ricochete', desc: ['os tiros fazem', 'ricochete +1 vez no', 'teto e nas paredes'], max: 3, color: '#fb923c' },
     pierce: { name: 'Perfurantes', desc: ['cada tiro atravessa', '+1 monstro'], max: 4, color: '#c084fc' },
     fat: { name: 'Balas Gordas', desc: ['tiros maiores:', 'acertam mais fácil'], max: 4, color: '#fca5a5' },
     shield: { name: 'Escudo de Faíscas', desc: ['aguenta 1 golpe', 'recarrega em 30 s', '(mais: mais rápido)'], max: 3, color: '#93c5fd' },
@@ -67,8 +66,21 @@ window.GRUTA_CORE = (() => {
     turret: { tag: 'TORRETA', name: 'Torreta', desc: ['uma torreta no chão', 'dispara de vez em', 'quando a um monstro'], color: '#a3e635' },
     fountain: { tag: 'FONTE', name: 'Fonte da Juventude', desc: ['aparece às vezes:', '+1 vida e 5 s', 'invencível'], color: '#38bdf8' },
     rambo: { tag: 'RAMBO', name: 'Rambo!', desc: ['podes disparar', 'enquanto andas'], color: '#84cc16' },
+    bounce: { tag: 'RICOCHETE', name: 'Ricochete', desc: ['cada tiro salta para', 'o monstro mais perto', '(2 vezes)'], color: '#fb923c' },
     orbit: { tag: 'ÓRBITAS', name: 'Órbitas', desc: ['3 esferas à tua volta', 'desfazem raios e', 'magoam monstros'], color: '#2dd4bf' },
   };
+
+  // Ricochete: o tiro salta de um monstro para outro (nunca nas paredes). O laser não faz ricochete.
+  const RICO_HOPS = 2; // saltos por tiro
+  const RICO_RANGE = 420; // até onde salta, em px da gruta
+  /** Vira o tiro para (dx, dy) e gasta um salto. Devolve a direção; a velocidade no campo é com o modo. */
+  function ricochet(sh, dx, dy) {
+    sh.bounce--;
+    sh.a = Math.atan2(dy, dx);
+    sh.front = [Math.cos(sh.a), Math.sin(sh.a)];
+    if (sh.life !== undefined) sh.life = Math.max(sh.life, 40);
+    return sh.front;
+  }
 
   /** Desvios (rad) de n projéteis em leque: arco total (n-1)*10°, igualmente espaçados à volta de 0.
    *  n=2 -> -5°,+5° · n=6 -> -25,-15,-5,5,15,25. */
@@ -195,7 +207,7 @@ window.GRUTA_CORE = (() => {
     volley(wk, angles, owner, color) {
       if (wk === 'laser') return null;
       const S = this.projSpeed();
-      const base = { owner, color, pad: this.shotPad(), pierce: this.count('pierce'), hit: null, bounce: this.count('bounce') };
+      const base = { owner, color, pad: this.shotPad(), pierce: this.count('pierce'), hit: null, bounce: this.has('bounce') ? RICO_HOPS : 0 };
       return angles.map((a) => {
         switch (wk) {
           case 'shotgun': return { ...base, type: 'pellet', a, v: rnd(12.5, 14) * S, life: 46 };
@@ -212,7 +224,9 @@ window.GRUTA_CORE = (() => {
       const multiOk = this.multiSeen === undefined || this.level === this.multiSeen || this.level - this.multiSeen >= MULTI_EVERY;
       const smalls = shuffle(Object.keys(MODS).filter((k) => this.count(k) < MODS[k].max && (k !== 'multi' || multiOk))).map((k) => ({ k, big: false }));
       let cards = [];
-      if (big) cards = shuffle(Object.keys(BIGS).filter((k) => !this.has(k))).slice(0, 3).map((k) => ({ k, big: true }));
+      // o laser não faz ricochete: só com outra arma na Dupla Arma é que a carta serve para alguma coisa
+      const noRico = mainWeapon === 'laser' && (!this.offWeapon || this.offWeapon === 'laser');
+      if (big) cards = shuffle(Object.keys(BIGS).filter((k) => !this.has(k) && !(k === 'bounce' && noRico))).slice(0, 3).map((k) => ({ k, big: true }));
       cards = cards.concat(smalls).slice(0, 3);
       if (cards.some((c) => c.k === 'multi')) this.multiSeen = this.level; // o +1 Projétil só volta daqui a 3 níveis
       for (const c of cards) { // escolhe já a arma para a carta a mostrar
@@ -242,7 +256,7 @@ window.GRUTA_CORE = (() => {
     }
   }
 
-  return { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick, shuffle };
+  return { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick, shuffle };
 })();
 
 /** Modos de jogo em ficheiros próprios: cada um regista aqui uma função que recebe as ferramentas de game.js. */

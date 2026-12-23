@@ -14,10 +14,10 @@
 (() => {
   'use strict';
 
-  const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, DEG, rnd, pick } = window.GRUTA_CORE;
+  const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.27'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.28'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -30,6 +30,15 @@
   const ANTE_ZOOM = 0.75; // câmara afastada: cada pixel da arte passa a 3x3 (continua nítido)
   const FLYER_FLOOR = 430; // os voadores nunca descem abaixo disto (nunca nos tocam)
   const DARK = '#0d0f1a';
+  // Movimentos que se desbloqueiam na Gruta, cada um com o monstro que o pede
+  const DASH_LEVEL = 10; // dash e Banana Voadora (o nível do Rex)
+  const JUMP_LEVEL = 15; // salto e Coco Martelo
+  const DASH_T = 12; // passos que dura o dash
+  const DASH_V = 22; // px por passo
+  const DASH_GRACE = 8; // passos invencível depois de acabar
+  const DASH_COOL = 60; // passos até poder repetir
+  const JUMP_V = 10.5; // com GRAV dá ~110 px de altura e 0,7 s no ar
+  const GRAV = 0.5;
 
   const MONSTERS = {
     big: { name: 'Trovejante Grande', points: 115 },
@@ -38,6 +47,8 @@
     runner: { name: 'Rastejante', points: 200 },
     gopher: { name: 'Gopher Escavador', points: 300 },
     mini: { name: 'Ptero-Cria', points: 60 },
+    banana: { name: 'Banana Voadora', points: 275 },
+    coco: { name: 'Coco Martelo', points: 350 },
   };
 
   const weaponOf = (hero) => WEAPONS[hero.weapon];
@@ -135,6 +146,8 @@
     roar: [170, 38, 1.3, 'sawtooth', 0.2],
     roar2: [95, 30, 1.3, 'square', 0.12],
     dig: [140, 70, 0.08, 'square', 0.04],
+    dash: [260, 1300, 0.14, 'sawtooth', 0.06],
+    jump: [260, 640, 0.14, 'square', 0.05],
     portal: [300, 1400, 0.22, 'sine', 0.07],
     screech: [1300, 2600, 0.5, 'sawtooth', 0.07],
     screech2: [2400, 900, 0.45, 'square', 0.05],
@@ -191,6 +204,8 @@
     gl: ['ArrowLeft', 'KeyJ'],
     gr: ['ArrowRight', 'KeyL'],
     gf: ['Space'],
+    dash: ['ShiftLeft', 'ShiftRight'],
+    jump: ['Space'], // só com o salto desbloqueado; aí o Espaço deixa de disparar para cima (ver poll)
   };
   /**
    * Direção na grelha isométrica para um analógico (dx, dy no ecrã, dy para baixo): 0 cima, 1 direita,
@@ -214,6 +229,10 @@
   // Modos livres (mode.free): anda-se e dispara-se em qualquer ângulo; ver vec().
   const freePlay = () => !!mode && mode.free && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
   let padVec = { move: null, fire: null };
+  // Dash e salto: só na Gruta e só depois de desbloqueados.
+  const cavePlay = () => !!mode && mode.id === 'cave' && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.cut;
+  const canDash = () => cavePlay() && G.level >= DASH_LEVEL;
+  const canJump = () => cavePlay() && G.level >= JUMP_LEVEL;
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
@@ -249,7 +268,9 @@
     padVec = { move: null, fire: null };
     const tapNow = tapped;
     tapped = new Set();
-    for (const a of ACTIONS) s[a] = KEYMAP[a].some((k) => keys[k] || tapNow.has(k));
+    const down = (k) => keys[k] || tapNow.has(k);
+    for (const a of ACTIONS) s[a] = KEYMAP[a].some(down);
+    if (canJump()) s.up = KEYMAP.up.some((k) => k !== 'Space' && down(k));
     // Comandos (mapeamento "standard" do Xbox: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu)
     const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
     lastPads = pads.filter((p) => p && p.connected);
@@ -292,8 +313,11 @@
       // Depois de aumentar a parada os botões ficam em losango: Y cima, A baixo, X esquerda, B direita
       if (btn(3) || btn(12) || (btn(0) && !AIM.allowBelow)) s.up = true;
       if (btn(13) || (gp.axes[3] || 0) > 0.6 || (btn(0) && AIM.allowBelow)) s.down = true;
-      if (btn(2) || btn(4) || btn(6)) s.fl = true;
-      if (btn(1) || btn(5) || btn(7)) s.fr = true;
+      // Os gatilhos disparam para os lados até se desbloquear o que passam a fazer: RT dash, LT salto
+      if (btn(7) && canDash()) s.dash = true;
+      if (btn(6) && canJump()) s.jump = true;
+      if (btn(2) || btn(4) || (btn(6) && !canJump())) s.fl = true;
+      if (btn(1) || btn(5) || (btn(7) && !canDash())) s.fr = true;
       if (btn(0)) s.ok = true;
       if (btn(1) || btn(8)) s.back = true;
       if (btn(9)) s.pause = true;
@@ -483,6 +507,8 @@
     joystick(el('div', 'tzone tz-move', touchRoot), 'move');
     joystick(el('div', 'tzone tz-fire', touchRoot), 'fire');
     touchButton(touchRoot, 'pause', 'II', '', 'tpause');
+    touchButton(touchRoot, 'dash', '»', 'DASH', 'tdash');
+    touchButton(touchRoot, 'jump', '▲', 'SALTO', 'tjump');
 
     const corner = el('div', 'tcorner', document.body);
     const fs = el('button', 'tsmall tfs', corner, '⛶');
@@ -505,6 +531,8 @@
   function syncTouch() {
     const show = touchOn && G.scene === 'play' && !G.paused && !G.pick && !G.ask;
     touchRoot.classList.toggle('nofire', !!mode && (!!mode.noGun || !G.run.armed));
+    touchRoot.classList.toggle('can-dash', canDash());
+    touchRoot.classList.toggle('can-jump', canJump());
     touchRoot.classList.toggle('slide', !!mode && !!mode.vertical);
     if (touchRoot.classList.contains('show') !== show) {
       touchRoot.classList.toggle('show', show);
@@ -594,15 +622,17 @@
   /** Campo da gruta, montado a partir da partida (serve para começar e para entrar a meio). */
   function enterCave() {
     Object.assign(G, {
-      player: { x: W / 2, facing: 1, walk: 0, vx: 0, cool: 0, cool2: 0, aim: null, aimT: 0, inv: 120, star: 0, dead: false },
+      player: { x: W / 2, facing: 1, walk: 0, vx: 0, cool: 0, cool2: 0, aim: null, aimT: 0, inv: 120, star: 0, dead: false, h: 0, vh: 0, dashT: 0, dashCool: 0, dashDir: 1, trail: [] }, // h = altura acima do chão
       levelKills: 0,
+      intro: null, // monstro novo que ainda falta mostrar
       turret: null,
       fountain: null,
       fountainT: 5 * 60,
       orbA: 0,
       cut: null,
       camZ: 1,
-      hintT: 0,
+      hints: [],
+      waves: [],
       gophers: [],
       gopherT: 0,
       shots: [],
@@ -624,6 +654,20 @@
     G.levelKills = 0;
     G.flyerT = 50;
     G.runnerT = 200;
+    if (G.level === DASH_LEVEL) introDash();
+    if (G.level === JUMP_LEVEL) introJump();
+  }
+  /** Mostra uma dica de duas linhas; se já houver uma no ecrã, espera pela vez. */
+  function addHint(l1, l2, t = 420) { G.hints.push({ l1, l2, t }); }
+  function introDash() {
+    addHint(touchOn ? 'NOVO: DASH! BOTÃO »' : usingPad ? 'NOVO: DASH! CARREGA EM RT' : 'NOVO: DASH! SHIFT ESQUERDO', 'ATRAVESSAS MONSTROS E TIROS SEM MORRER');
+    addHint('NOVO MONSTRO: BANANA VOADORA', 'INVENCÍVEL ATÉ LARGAR A BANANA. DEPOIS DISPARA-LHE PARA CIMA');
+    G.intro = 'banana';
+  }
+  function introJump() {
+    addHint(touchOn ? 'NOVO: SALTO! BOTÃO ▲' : usingPad ? 'NOVO: SALTO! CARREGA EM LT' : 'NOVO: SALTO! ESPAÇO', touchOn || usingPad ? 'SALTA POR CIMA DO QUE VEM PELO CHÃO' : 'SALTA POR CIMA DO QUE VEM PELO CHÃO · PARA CIMA DISPARAS COM ↑ OU W');
+    addHint('NOVO MONSTRO: COCO MARTELO', 'QUANDO LEVANTA OS PUNHOS VEM AÍ UMA ONDA PELO CHÃO: SALTA!');
+    G.intro = 'coco';
   }
   function exitCave() {
     bossMusic.stop();
@@ -632,7 +676,7 @@
     G.camZ = 1;
     G.boss = null;
     G.cut = null; // saiu-se a meio da cena do Gopher
-    G.hintT = 0;
+    G.hints = [];
   }
 
   MODES.cave = {
@@ -644,7 +688,7 @@
     exit: exitCave,
     step: stepCave,
     draw: drawCave,
-    body: () => ({ x: G.player.x, y: GROUND - 50, floor: GROUND }),
+    body: () => ({ x: G.player.x, y: GROUND - 50 - G.player.h, floor: GROUND }),
     clearField: clearCave,
     nextLevel: nextLevelCave,
     respawn: respawnCave,
@@ -709,15 +753,17 @@
   }
 
   // ==================================================================== monstros
-  const FLYER_R = { big: 34, small: 20, medusa: 24 };
+  const FLYER_R = { big: 34, small: 20, medusa: 24, banana: 30 };
 
   function hpFields() {
     const hp = G.run.rollHp();
     return { hp, maxHp: hp, hitT: 0 };
   }
 
-  function spawnFlyer() {
+  /** plain = só os voadores de sempre (reforços do Rex). */
+  function spawnFlyer(plain = false) {
     const d = diff();
+    if (!plain && wantBanana()) { spawnBanana(); return; }
     const medusas = G.flyers.filter((f) => f.kind === 'medusa').length;
     let kind = Math.random() < d.smallChance ? 'small' : 'big';
     if (medusas < d.maxMedusas && Math.random() < d.medusaChance) kind = 'medusa';
@@ -738,7 +784,49 @@
     });
   }
 
+  // Banana Voadora: paira por cima de nós, invencível, tranca e larga a banana a direito para baixo. Fica só a
+  // casca com as asas, que voa como os outros e já leva tiros; dispara sempre na diagonal, nunca a direito.
+  const BANANA_Y = 150; // altura a que paira
+  const BANANA_AIM = 110; // passos a seguir o jogador
+  const BANANA_LOCK = 20; // passos parada a tremer antes de largar
+  function wantBanana() {
+    if (G.level < DASH_LEVEL) return false;
+    if (G.intro === 'banana') { G.intro = null; return true; }
+    return G.flyers.filter((f) => f.kind === 'banana').length < 1 + Math.floor((G.level - DASH_LEVEL) / 4) && Math.random() < 0.16;
+  }
+  function spawnBanana() {
+    const x = rnd(160, W - 160);
+    G.flyers.push({ kind: 'banana', pattern: pick(['weave', 'drift', 'swoop']), x, y: -50, baseX: x, vx: 2 * (Math.random() < 0.5 ? -1 : 1), speed: 1.2, t: 0, ph: 0, phase: 'hover', aimT: 0, shootT: 90, r: FLYER_R.banana, ...hpFields() });
+  }
+  /** Ainda tem a banana dentro: os tiros fazem faísca e não a magoam. */
+  const shielded = (e) => e.phase === 'hover' || e.phase === 'lock';
+  function hoverBanana(f) {
+    const m = monsterMul();
+    f.t++;
+    if (f.phase === 'hover') {
+      f.x = clamp(f.x + clamp((G.player.x - f.x) * 0.12, -7 * m, 7 * m), 70, W - 70);
+      f.y += (BANANA_Y + Math.sin(f.t * 0.1) * 8 - f.y) * 0.06;
+      if (!G.player.dead && ++f.aimT >= BANANA_AIM / m) { f.phase = 'lock'; f.t = 0; sfx('screech2'); }
+      return;
+    }
+    if (f.t < BANANA_LOCK) return;
+    G.bolts.push({ kind: 'banana', x: f.x, y: f.y + 20, vx: 0, vy: 13, t: 0, hp: 3, hw: 24, color: '#fde047' }); // 3 tiros para a desfazer
+    flashAt(f.x, f.y + 20, '#fde047', 150, 9);
+    burst(f.x, f.y + 10, ['#fde047', '#fef9c3'], 12, 4);
+    sfx('egg');
+    Object.assign(f, { phase: 'fly', baseX: f.x, baseY: f.y, t: 0, ph: 0, shootT: rnd(60, 110) });
+  }
+
   function flyerShoot(f, d) {
+    if (f.kind === 'banana') { // na diagonal, para o lado do jogador (20° a 55° da vertical)
+      const dx = G.player.x - f.x;
+      const a = clamp(Math.atan2(Math.abs(dx), GROUND - 50 - f.y), 20 * DEG, 55 * DEG);
+      const s = Math.sign(dx) || pick([-1, 1]);
+      G.bolts.push({ x: f.x + s * 12, y: f.y + 18, vx: s * Math.sin(a) * d.boltSpeed, vy: Math.cos(a) * d.boltSpeed, t: 0, color: '#facc15' });
+      flashAt(f.x + s * 12, f.y + 18, '#facc15', 70, 7);
+      sfx('zap');
+      return;
+    }
     if (f.kind === 'medusa') { // par de raios na diagonal (para baixo-esquerda e baixo-direita)
       const v = d.boltSpeed * 0.75;
       for (const s of [-1, 1]) G.bolts.push({ x: f.x + s * 14, y: f.y + 16, vx: s * v, vy: v, t: 0, color: '#6ee7b7' });
@@ -766,6 +854,7 @@
 
   function updateFlyer(f) {
     if (f.kind === 'mini') { updateMini(f); return; }
+    if (shielded(f)) { hoverBanana(f); return; }
     const d = diff();
     const m = monsterMul();
     const sp = f.speed * m;
@@ -840,9 +929,55 @@
     }
   }
 
-  function spawnRunner() {
+  /** plain = só rastejantes (reforços do Rex). */
+  function spawnRunner(plain = false) {
     const side = Math.random() < 0.5 ? -1 : 1; // -1 = gruta da esquerda
+    if (!plain && wantCoco()) {
+      G.runners.push({ kind: 'coco', x: side < 0 ? 20 : W - 20, dir: -side, speed: 1.7, walk: 0, emerge: 30, turnT: 0, state: 'walk', t: 0, r: 34, ...hpFields() });
+      return;
+    }
     G.runners.push({ kind: 'runner', x: side < 0 ? 20 : W - 20, dir: -side, speed: 2.5 * rnd(0.85, 1.15), walk: 0, emerge: 30, turnT: 0, r: 30, ...hpFields() });
+  }
+
+  // Coco Martelo: vem pelo chão, para a meia distância, levanta os punhos e bate no chão. A onda de choque corre
+  // rente ao chão para o lado do jogador e os tiros não a desfazem: salta-se por cima (ou passa-se com o dash).
+  const COCO_WIND = 40; // passos com os punhos no ar
+  const WAVE_V = 7; // px por passo
+  const WAVE_H = 34; // altura da onda
+  function wantCoco() {
+    if (G.level < JUMP_LEVEL) return false;
+    if (G.intro === 'coco') { G.intro = null; return true; }
+    return G.runners.filter((r) => r.kind === 'coco').length < 1 + Math.floor((G.level - JUMP_LEVEL) / 4) && Math.random() < 0.3;
+  }
+  function updateCoco(r) {
+    const m = monsterMul();
+    const dx = G.player.x - r.x;
+    r.t++;
+    if (r.state === 'walk') {
+      r.dir = Math.sign(dx) || r.dir;
+      if (Math.abs(dx) > 300) { r.x += r.dir * r.speed * m; r.walk += 0.1; }
+      if (r.t > 70 && Math.abs(dx) < 560 && !G.player.dead) { r.state = 'wind'; r.t = 0; sfx('roar2'); }
+    } else if (r.state === 'wind') {
+      if (r.t < COCO_WIND) return;
+      r.state = 'slam';
+      r.t = 0;
+      G.waves.push({ x: r.x + r.dir * 40, dir: r.dir, t: 0 });
+      G.shake = Math.max(G.shake, 10);
+      burst(r.x + r.dir * 30, GROUND - 6, ['#6b4f2a', '#a16207', '#fde68a'], 20, 6);
+      sfx('popBig');
+      rumble(0.4, 150);
+    } else if (r.t > 45) { r.state = 'walk'; r.t = 0; }
+  }
+  function updateWaves() {
+    const p = G.player;
+    for (const w of G.waves) {
+      w.t++;
+      w.x += w.dir * WAVE_V;
+      if (w.t % 3 === 0) G.parts.push({ x: w.x, y: GROUND - 6, vx: -w.dir * rnd(0, 2), vy: rnd(-4, -1.5), life: 22, color: pick(['#6b4f2a', '#a16207', '#fde68a']), size: 1, g: 0.25 });
+      if (!p.dead && p.inv <= 0 && p.h < WAVE_H && Math.abs(w.x - p.x) < 20) killPlayer();
+      if (w.x < 30 || w.x > W - 30) w.dead = true;
+    }
+    G.waves = G.waves.filter((w) => !w.dead);
   }
 
   function updateRunner(r) {
@@ -850,6 +985,7 @@
     if (r.hitT > 0) r.hitT--;
     r.walk += 0.06 + sp * 0.02;
     if (r.emerge > 0) { r.emerge--; r.x += r.dir * 0.8; return; }
+    if (r.kind === 'coco') { updateCoco(r); return; }
     const want = Math.sign(G.player.x - r.x) || r.dir;
     if (want !== r.dir) { // demora um pouco a virar
       if (++r.turnT > 14) { r.dir = want; r.turnT = 0; }
@@ -882,7 +1018,7 @@
       }
       if (g.y <= GROUND - 34) { g.y = GROUND - 34; g.phase = 'out'; g.t = 0; G.shake = Math.max(G.shake, 8); burst(g.x, GROUND - 6, ['#6b4f2a', '#a16207', '#fde68a'], 16, 5); sfx('runner'); }
     } else if (g.phase === 'out') { // garras de fora: se estiveres em cima, morres
-      if (g.t > 4 && g.t < 34 && !p.dead && Math.abs(p.x - g.x) < 44) killPlayer();
+      if (g.t > 4 && g.t < 34 && !p.dead && p.h < 60 && Math.abs(p.x - g.x) < 44) killPlayer();
       if (g.t >= 50) { g.phase = 'back'; g.t = 0; }
     } else if (g.phase === 'back') {
       g.y += 3 * m;
@@ -907,7 +1043,7 @@
     G.cut = null;
     G.ante = true;
     openTunnel();
-    G.hintT = 600;
+    addHint(...downHintLines(), 600);
     if (G.pick) { G.pick.ante = false; G.pick.row = 0; }
   }
   const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
@@ -1112,7 +1248,7 @@
     for (const r of G.runners) killRunner(r, true);
     for (const g of G.gophers) killGopher(g, true);
     for (const b of G.bolts) cancelBolt(b);
-    G.flyers = []; G.runners = []; G.gophers = []; G.bolts = [];
+    G.flyers = []; G.runners = []; G.gophers = []; G.bolts = []; G.waves = [];
     const mul = bossMul(type, G.level);
     if (type === 'ptero') {
       const hp = PTERO_HP * mul;
@@ -1156,9 +1292,9 @@
 
   /** O Rex chama reforços: 2 voadores normais e 1 rastejante. */
   function rexSummon(b) {
-    spawnFlyer();
-    spawnFlyer();
-    spawnRunner();
+    spawnFlyer(true);
+    spawnFlyer(true);
+    spawnRunner(true);
     popText(b.x, b.y - 200, 'REFORÇOS!', '#fca5a5');
     sfx('roar2');
     G.shake = Math.max(G.shake, 8);
@@ -1517,7 +1653,7 @@
         const ux = Math.cos(L.a);
         const uy = Math.sin(L.a);
         const px = p.x - lens.x;
-        const py = GROUND - 45 - lens.y;
+        const py = GROUND - 45 - p.h - lens.y;
         if (!p.dead && px * ux + py * uy > 0 && Math.abs(py * ux - px * uy) < 26) killPlayer();
         for (const bo of G.bolts) if (!bo.dead) { const qx = bo.x - lens.x; const qy = bo.y - lens.y; if (Math.abs(qy * ux - qx * uy) < 20) bo.dead = true; }
         if (G.tick % 3 === 0) { // faíscas onde o raio bate no chão
@@ -1955,10 +2091,11 @@
   /** Ponta da arma (onde nascem os tiros) para a direção dada.
    *  x/facing permitem usar a mesma conta para a segunda arma; len = comprimento da arma. */
   function muzzle(dir, x = G.player.x, facing = G.player.facing, len = weaponOf(G.run.look()).len) {
-    if (dir === 'up') return { x: x + facing * 4 * PX + PX / 2, y: GROUND - (22 + len) * PX, a: -Math.PI / 2 };
-    if (dir === 'down') return { x: x + facing * 3 * PX + PX / 2, y: GROUND - (9 - len) * PX, a: Math.PI / 2 }; // depois de aumentar a parada
+    const feet = GROUND - G.player.h;
+    if (dir === 'up') return { x: x + facing * 4 * PX + PX / 2, y: feet - (22 + len) * PX, a: -Math.PI / 2 };
+    if (dir === 'down') return { x: x + facing * 3 * PX + PX / 2, y: feet - (9 - len) * PX, a: Math.PI / 2 }; // depois de aumentar a parada
     const s = dir === 'left' ? -1 : 1;
-    return { x: x + s * (7 + len) * PX, y: GROUND - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
+    return { x: x + s * (7 + len) * PX, y: feet - 15 * PX + PX / 2, a: s < 0 ? Math.PI : 0 };
   }
   /** Direção da segunda arma (Dupla Arma).
    *  Com 4 direções (depois de aumentar a parada): sempre a oposta.
@@ -1989,7 +2126,7 @@
       const look = Math.abs(cx0) > 0.5 ? Math.sign(cx0) : p.facing;
       angles[0] = look > 0 ? 0 : Math.PI;
       ox = p.x;
-      oy = GROUND - 15 * PX;
+      oy = GROUND - p.h - 15 * PX;
     } else angles = fitAim(offs.map((o) => u0 + o));
     const vol = G.run.volley(wk, angles, owner, color);
     if (vol) {
@@ -2085,18 +2222,20 @@
     const p = G.player;
     G.bolts = [];
     G.runners = [];
+    G.waves = [];
     G.runnerT = 200;
     G.gophers = [];
     G.gopherT = 240;
     if (G.boss && G.boss.laser) { G.boss.laser = null; G.boss.laserT = 120; }
     if (G.boss && G.boss.rays) { G.boss.rays = []; G.boss.atkT = 120; }
     const safeX = G.boss ? (G.boss.x < W / 2 ? W - 200 : 200) : W / 2; // longe do chefe
-    Object.assign(p, { x: safeX, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0 });
+    Object.assign(p, { x: safeX, dead: false, inv: 120, star: 0, cool: 0, cool2: 0, aim: null, vx: 0, h: 0, vh: 0, dashT: 0, dashCool: 0, trail: [] });
   }
 
   // ==================================================================== tiros do jogador
-  const FLYER_COLS = { mini: ['#a78bfa', '#f97316', '#fff'], small: ['#fde047', '#f0abfc', '#fff'], medusa: ['#34d399', '#a7f3d0', '#fff'], big: ['#67e8f9', '#a78bfa', '#fff'] };
-  const enemyY = (e) => (e.kind === 'runner' ? GROUND - 30 : e.y);
+  const FLYER_COLS = { banana: ['#fde047', '#a16207', '#fff'], mini: ['#a78bfa', '#f97316', '#fff'], small: ['#fde047', '#f0abfc', '#fff'], medusa: ['#34d399', '#a7f3d0', '#fff'], big: ['#67e8f9', '#a78bfa', '#fff'] };
+  const onFoot = (e) => e.kind === 'runner' || e.kind === 'coco';
+  const enemyY = (e) => (onFoot(e) ? GROUND - 30 : e.y);
   const allEnemies = () => [...G.flyers, ...G.runners, ...G.gophers];
 
   function killGopher(g, quiet) {
@@ -2122,10 +2261,10 @@
   }
   function killRunner(r, quiet) {
     r.dead = true;
-    burst(r.x, GROUND - 25, ['#f97316', '#dc2626', '#fde68a'], 22);
+    burst(r.x, GROUND - 25, r.kind === 'coco' ? ['#92400e', '#f5f5f4', '#fde68a'] : ['#f97316', '#dc2626', '#fde68a'], 22);
     flashAt(r.x, GROUND - 25, '#f97316', 150, 10);
     if (quiet) return;
-    addScore(MONSTERS.runner.points * r.maxHp, r.x, GROUND - 80);
+    addScore(MONSTERS[r.kind].points * r.maxHp, r.x, GROUND - 80);
     sfx('runner');
     rumble(0.35, 90);
   }
@@ -2136,6 +2275,10 @@
    */
   function damage(e, src = 'shot', dmg = 1) {
     if (e.dead) return false;
+    if (shielded(e)) {
+      if (G.tick % 3 === 0) { burst(e.x, e.y, ['#fde047', '#ffffff'], 4, 3); sfx('clink'); }
+      return false;
+    }
     e.hp = Math.round((e.hp - dmg * G.run.dmgMul()) * 1000) / 1000; // Dano: +10% por carta (a vida pode ficar com décimas)
     if (e.hp > 0) {
       e.hitT = 8;
@@ -2145,7 +2288,7 @@
       sfx('clink');
       return false;
     }
-    if (e.kind === 'runner') killRunner(e); else if (e.kind === 'gopher') killGopher(e); else killFlyer(e);
+    if (onFoot(e)) killRunner(e); else if (e.kind === 'gopher') killGopher(e); else killFlyer(e);
     onKill(e, src);
     return true;
   }
@@ -2174,6 +2317,7 @@
   }
 
   function cancelBolt(b) {
+    if (b.hp > 1) { b.hp--; burst(b.x, b.y, [b.color, '#fff'], 4, 3); sfx('clink'); return; }
     b.dead = true;
     burst(b.x, b.y, [b.color, '#fff'], 6, 3);
     flashAt(b.x, b.y, b.color, 70, 6);
@@ -2193,7 +2337,7 @@
       const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = o; }
     };
-    for (const f of G.flyers) if (!f.dead && f.phase !== 'enter') consider(f.x, f.y, { x: f.x, y: f.y });
+    for (const f of G.flyers) if (!f.dead && f.phase !== 'enter' && !shielded(f)) consider(f.x, f.y, { x: f.x, y: f.y });
     for (const r of G.runners) if (!r.dead) consider(r.x, GROUND - 30, { x: r.x, y: GROUND - 30 });
     for (const g of G.gophers) if (!g.dead) consider(g.x, g.y, { x: g.x, y: g.y });
     if (G.boss && G.boss.hp > 0) { const c = bossCenter(G.boss); consider(c.x, c.y, c); }
@@ -2202,7 +2346,7 @@
 
   /** Onde o bumerangue volta: mão do jogador. */
   function boomHome(sh, p) {
-    return { x: p.x + p.facing * 6 * PX, y: GROUND - 13 * PX };
+    return { x: p.x + p.facing * 6 * PX, y: GROUND - p.h - 13 * PX };
   }
 
   function moveShot(sh, p) {
@@ -2241,19 +2385,6 @@
     }
     sh.x += sh.vx;
     sh.y += sh.vy;
-    if (sh.bounce > 0) { // Ricochete: bate no teto ou nas paredes e volta
-      let hitWall = false;
-      if (sh.y < 60 && sh.vy < 0) { sh.vy = -sh.vy; hitWall = true; }
-      if ((sh.x < 30 && sh.vx < 0) || (sh.x > W - 30 && sh.vx > 0)) { sh.vx = -sh.vx; hitWall = true; }
-      if (hitWall) {
-        sh.bounce--;
-        sh.hit = null;
-        if (sh.life !== undefined) sh.life = Math.max(sh.life, 30);
-        if (sh.type === 'missile') { sh.a = Math.atan2(sh.vy, sh.vx); sh.front = [Math.cos(sh.a), Math.sin(sh.a)]; }
-        burst(sh.x, sh.y, [sh.color || '#ffffff', '#ffffff'], 4, 2);
-        sfx('clink');
-      }
-    }
     if (sh.life !== undefined && --sh.life <= 0) sh.dead = true;
     if (sh.y > (AIM.allowBelow ? DEEP : GROUND - 2)) { // bala no chão (ou no fundo do túnel)
       sh.dead = true;
@@ -2262,6 +2393,19 @@
     if (sh.y < -20 || sh.x < -20 || sh.x > W + 20) sh.dead = true;
   }
 
+  /** Ricochete: salta para o monstro mais perto em que este tiro ainda não bateu. */
+  function hop(sh) {
+    if (!(sh.bounce > 0) || sh.back) return false;
+    const tg = nearestEnemy(sh.x, sh.y, (e) => !sh.hit.has(e));
+    if (!tg || Math.hypot(tg.x - sh.x, tg.y - sh.y) > RICO_RANGE) return false;
+    const v = Math.hypot(sh.vx, sh.vy);
+    const [ux, uy] = ricochet(sh, tg.x - sh.x, tg.y - sh.y);
+    sh.vx = ux * v;
+    sh.vy = uy * v;
+    burst(sh.x, sh.y, [sh.color, '#ffffff'], 4, 2);
+    sfx('clink');
+    return true;
+  }
   /** O tiro acertou: o bumerangue segue sempre; os outros seguem se ainda puderem perfurar. */
   function spendShot(sh) {
     if (sh.type === 'boom') return false;
@@ -2276,30 +2420,30 @@
     if (G.boss && G.boss.hp > 0 && !(sh.hit && sh.hit.has(G.boss)) && inBoss(G.boss, sh.x, sh.y, pad)) {
       (sh.hit ||= new Set()).add(G.boss);
       // mísseis e bumerangues são mais lentos: valem 2 no chefe
-      if (hurtBoss(sh.type === 'missile' || sh.type === 'boom' ? 2 : 1, sh.x, sh.y) && spendShot(sh)) return;
+      if (hurtBoss(sh.type === 'missile' || sh.type === 'boom' ? 2 : 1, sh.x, sh.y) && (hop(sh) || spendShot(sh))) return;
     }
     const test = (e) => !e.dead && !(sh.hit && sh.hit.has(e));
     for (const f of G.flyers) {
       if (!test(f) || !hitsFlyer(sh.x, sh.y, f, pad)) continue;
       (sh.hit ||= new Set()).add(f);
       damage(f);
-      if (spendShot(sh)) return;
+      if (hop(sh) || spendShot(sh)) return;
     }
     for (const r of G.runners) {
       if (!test(r) || !hitsRunner(sh.x, sh.y, r, pad)) continue;
       (sh.hit ||= new Set()).add(r);
       damage(r);
-      if (spendShot(sh)) return;
+      if (hop(sh) || spendShot(sh)) return;
     }
     for (const g of G.gophers) {
       if (!test(g) || !hitsGopher(sh.x, sh.y, g, pad)) continue;
       (sh.hit ||= new Set()).add(g);
       damage(g);
-      if (spendShot(sh)) return;
+      if (hop(sh) || spendShot(sh)) return;
     }
     // um tiro também desfaz um raio dos monstros (o bumerangue continua)
     for (const b of G.bolts) {
-      if (b.dead || Math.abs(sh.x - b.x) >= 14 + pad || Math.abs(sh.y - b.y) >= 22 + pad) continue;
+      if (b.dead || Math.abs(sh.x - b.x) >= (b.hw || 14) + pad || Math.abs(sh.y - b.y) >= 22 + pad) continue;
       cancelBolt(b);
       if (spendShot(sh)) return;
     }
@@ -2328,26 +2472,26 @@
   }
 
   // ==================================================================== ajudas grandes
-  /** Inimigo mais perto de (x, y) (para a torreta). */
-  function nearestEnemy(x, y) {
+  /** Inimigo mais perto de (x, y) (para a torreta e o Ricochete); ok(e) pode recusar alguns. */
+  function nearestEnemy(x, y, ok = () => true) {
     let best = null;
     let bd = Infinity;
     for (const f of G.flyers) {
-      if (f.dead || f.phase === 'enter') continue;
+      if (f.dead || f.phase === 'enter' || shielded(f) || !ok(f)) continue;
       const d = Math.hypot(f.x - x, f.y - y);
       if (d < bd) { bd = d; best = { x: f.x, y: f.y }; }
     }
     for (const r of G.runners) {
-      if (r.dead || r.emerge > 0) continue;
+      if (r.dead || r.emerge > 0 || !ok(r)) continue;
       const d = Math.hypot(r.x - x, GROUND - 30 - y);
       if (d < bd) { bd = d; best = { x: r.x, y: GROUND - 30 }; }
     }
     for (const g of G.gophers) {
-      if (g.dead) continue;
+      if (g.dead || !ok(g)) continue;
       const d = Math.hypot(g.x - x, g.y - y);
       if (d < bd) { bd = d; best = { x: g.x, y: g.y }; }
     }
-    if (G.boss && G.boss.hp > 0) {
+    if (G.boss && G.boss.hp > 0 && ok(G.boss)) {
       const c = bossCenter(G.boss);
       const d = Math.hypot(c.x - x, c.y - y);
       if (d < bd) { bd = d; best = c; }
@@ -2410,7 +2554,7 @@
   const ORB_R = 70;
   const orbPos = (i) => {
     const a = G.orbA + (i * Math.PI * 2) / 3;
-    return { x: G.player.x + Math.cos(a) * ORB_R, y: GROUND - 15 * PX + Math.sin(a) * ORB_R * 0.8 };
+    return { x: G.player.x + Math.cos(a) * ORB_R, y: GROUND - G.player.h - 15 * PX + Math.sin(a) * ORB_R * 0.8 };
   };
   function updateOrbs() {
     if (!hasBig('orbit') || G.player.dead) return;
@@ -2421,7 +2565,7 @@
       for (const b of G.bolts) if (!b.dead && Math.hypot(b.x - o.x, b.y - o.y) < 18) cancelBolt(b);
       for (const e of allEnemies()) {
         if (e.dead || (e.orbT || 0) > G.tick) continue;
-        const hit = e.kind === 'runner' ? hitsRunner(o.x, o.y, e, 10) : e.kind === 'gopher' ? hitsGopher(o.x, o.y, e, 10) : hitsFlyer(o.x, o.y, e, 10);
+        const hit = onFoot(e) ? hitsRunner(o.x, o.y, e, 10) : e.kind === 'gopher' ? hitsGopher(o.x, o.y, e, 10) : hitsFlyer(o.x, o.y, e, 10);
         if (hit) { e.orbT = G.tick + 30; damage(e, 'orb'); }
       }
     }
@@ -2444,6 +2588,7 @@
     G.runners = [];
     G.gophers = [];
     G.bolts = [];
+    G.waves = [];
   }
 
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
@@ -2576,8 +2721,39 @@
     if (G.flash > 0) G.flash--;
   }
 
+  /** Dash e salto. Durante o dash (e um instante depois) nada nos toca e no ar não se cai. */
+  function movePlayer(p) {
+    for (const q of p.trail) q.t--;
+    p.trail = p.trail.filter((q) => q.t > 0);
+    if (p.dashCool > 0 && --p.dashCool === 0) sfx('catch');
+    if (p.dashT > 0) {
+      p.dashT--;
+      p.trail.push({ x: p.x, h: p.h, t: 12 });
+    } else if (canDash() && pressed('dash') && p.dashCool <= 0) {
+      p.dashDir = (held('right') ? 1 : 0) - (held('left') ? 1 : 0) || p.facing;
+      p.facing = p.dashDir;
+      p.dashT = DASH_T;
+      p.dashCool = DASH_COOL;
+      p.aimT = 0;
+      p.inv = Math.max(p.inv, DASH_T + DASH_GRACE);
+      flashAt(p.x, GROUND - 50 - p.h, G.run.look().color, 160, 8);
+      sfx('dash');
+      rumble(0.25, 80);
+    }
+    if (canJump() && pressed('jump') && p.h <= 0) { p.vh = JUMP_V; sfx('jump'); }
+    if (p.dashT > 0) { p.vh = Math.min(p.vh, 0); return; }
+    if (p.vh || p.h > 0) {
+      p.h += p.vh;
+      p.vh -= GRAV;
+      if (p.h <= 0) {
+        p.h = p.vh = 0;
+        burst(p.x, GROUND - 2, ['#4a3b7a', '#94a3b8'], 6, 2);
+      }
+    }
+  }
+
   function stepCave() {
-    if (G.hintT > 0) G.hintT--;
+    if (G.hints.length && --G.hints[0].t <= 0) G.hints.shift();
 
     const p = G.player;
     const d = diff();
@@ -2588,11 +2764,12 @@
     // --- jogador
     if (!p.dead) {
       // a disparar fica-se parado (só o Rambo! dispara a andar)
-      const want = held('up') ? 'up' : held('down') && AIM.allowBelow ? 'down' : held('fl') ? 'left' : held('fr') ? 'right' : null;
+      movePlayer(p);
+      const want = p.dashT > 0 ? null : held('up') ? 'up' : held('down') && AIM.allowBelow ? 'down' : held('fl') ? 'left' : held('fr') ? 'right' : null;
       const mv = want && !hasBig('rambo') ? 0 : (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
-      p.vx = mv * 5.4;
+      p.vx = p.dashT > 0 ? p.dashDir * DASH_V : mv * 5.4;
       p.x = clamp(p.x + p.vx, MIN_X, MAX_X);
-      if (mv) { p.walk += 0.11; if (p.aimT <= 0) p.facing = mv; }
+      if (mv && !p.dashT) { p.walk += 0.11; if (p.aimT <= 0) p.facing = mv; }
       if (p.cool > 0) p.cool--;
       if (p.cool2 > 0) p.cool2--;
       if (p.aimT > 0) p.aimT--;
@@ -2625,6 +2802,7 @@
     }
     G.runners.forEach(updateRunner);
     G.gophers.forEach(updateGopher);
+    updateWaves();
     updateBoss();
     updateTurret();
     updateFountain();
@@ -2649,14 +2827,14 @@
         burst(b.x, GROUND - 2, [b.color, '#67e8f9'], 5, 2.5);
       }
       if (b.x < 0 || b.x > W) b.dead = true;
-      if (!p.dead && p.inv <= 0 && Math.abs(b.x - p.x) < 14 && b.y > GROUND - 92 && b.y < GROUND) {
+      if (!p.dead && p.inv <= 0 && Math.abs(b.x - p.x) < (b.hw || 14) && b.y > GROUND - 92 - p.h && b.y < GROUND - p.h) {
         b.dead = true;
         killPlayer();
       }
     }
 
     // --- rastejantes tocam no jogador
-    if (!p.dead && p.inv <= 0) {
+    if (!p.dead && p.inv <= 0 && p.h < 50) {
       for (const r of G.runners) if (!r.dead && r.emerge <= 0 && Math.abs(r.x - p.x) < 30) { killPlayer(); break; }
     }
 
@@ -2775,7 +2953,9 @@
     G.banner = { text: `NÍVEL ${G.level}`, t: 120 };
     if (!cave) mode.nextLevel();
     if (d.ante && !cave) mode.startAnte();
-    else if (d.ante) { G.cut = null; endAnte(); G.hintT = 300; }
+    else if (d.ante) { G.cut = null; endAnte(); G.hints[0].t = 300; }
+    if (cave && G.level >= DASH_LEVEL) introDash();
+    if (cave && G.level >= JUMP_LEVEL) introJump();
     if (d.boss) { G.levelKills = levelQuota(G.level); G.flyerT = G.runnerT = 9999; } // o chefe entra logo
   }
 
@@ -3021,8 +3201,8 @@
 
   // ==================================================================== pixel art: monstros
   // Arte dos voadores guardada para se poder tingir conforme a vida (ver HP_TINT).
-  const ART = { big: [], small: [], medusa: [], gopher: [], mini: [] };
-  const ART_KEEP = { big: 'ky', small: 'k', medusa: 'kw', gopher: 'krwc', mini: 'ek' }; // olhos e escuros não mudam de cor
+  const ART = { banana: [], coco: [], big: [], small: [], medusa: [], gopher: [], mini: [] };
+  const ART_KEEP = { banana: 'kwvyc', coco: 'kwrbh', big: 'ky', small: 'k', medusa: 'kw', gopher: 'krwc', mini: 'ek' }; // olhos e escuros não mudam de cor (a banana continua amarela e o coco castanho)
   function art(kind, rows, pal, mirror) {
     ART[kind].push({ rows, pal, mirror });
     return sprite(rows, pal, mirror);
@@ -3143,6 +3323,92 @@
   ];
   const MEDUSA_CHARGE = sprite(MEDUSA_TOP.map((r) => r.replace(/k/g, 'g').replace(/w/g, 'w')), { ...MEDUSA_PAL, g: '#ecfeff', l: '#ffffff' }, true);
 
+  // Banana Voadora: 0-1 inteira, 2-3 só a casca (asas para cima e para baixo). y banana, d sombra, b pontas, w/v asas.
+  const BANANA_PAL = { y: '#fde047', d: '#ca8a04', b: '#713f12', k: DARK, w: '#f8fafc', v: '#94a3b8', c: '#fef3c7' };
+  const BANANA = [
+    [
+      'w.......bb......w',
+      'ww.....yyd.....ww',
+      'www...yyyd....www',
+      '.wwwwyyyyd.wwwww.',
+      '.vwwwykykdwwwwwv.',
+      '..vvwyyyydwwwvv..',
+      '.....ykkydvv.....',
+      '.....yyyyyd......',
+      '......yyyyyd.....',
+      '.......yyyyydb...',
+      '.........yyybb...',
+    ],
+    [
+      '........bb.......',
+      '.......yyd.......',
+      '......yyyd.......',
+      '.....yyyyd.......',
+      '...wwykykdww.....',
+      '.wwwwyyyydwwwww..',
+      'wwwvvykkydvvwwww.',
+      'wwv..yyyyyd..vww.',
+      'wv....yyyyyd..vw.',
+      '.......yyyyydb...',
+      '.........yyybb...',
+    ],
+    [
+      'w.......b.......w',
+      'ww.....ybd.....ww',
+      'www...yyyyd...www',
+      '.wwwwyykykydwwww.',
+      '.vwwyyyyyyyydwwv.',
+      '..vyydckkkcyydv..',
+      '..yyd..ccc..yyd..',
+      '.yyd...yyd...yyd.',
+      '.yd....yyd....yd.',
+      '........yd.......',
+    ],
+    [
+      '........b........',
+      '.......ybd.......',
+      '......yyyyd......',
+      '...wwyykykydww...',
+      '.wwwyyyyyyyydwww.',
+      'wwvyydckkkcyydvww',
+      'wv.yyd.ccc..yydvw',
+      '..yyd..yyd...yyd.',
+      '..yd...yyd....yd.',
+      '........yd.......',
+    ],
+  ].map((rows) => art('banana', rows, BANANA_PAL, false));
+  const BANANA_DROP = sprite(['..b..', '.ccd.', '.ccd.', 'cccd.', 'cccd.', '.cccd', '..ccd', '...b.'], { c: '#fef3c7', d: '#facc15', b: '#713f12' });
+
+  // Coco Martelo: 0-1 a andar, 2 punhos no ar, 3 a bater no chão
+  const COCO_PAL = { o: '#451a03', b: '#92400e', h: '#b45309', k: DARK, r: '#ef4444', w: '#f5f5f4', a: '#fde68a' };
+  const COCO_HEAD = ['....ooooo', '..oobhbbb', '.obbhbbbb', '.obkkbbbb', '.obkrkbbb', '.obbkkbbb'];
+  const COCO = [
+    [...COCO_HEAD, 'aobbbbbkk', 'aobbkwkwk', 'aaobbkkkk', 'aa.oobbbb', '....ooooo', '...aa....', '..aaa....'],
+    [...COCO_HEAD, 'aobbbbbkk', 'aobbkwkwk', 'aaobbkkkk', 'aa.oobbbb', '....ooooo', '....aa...', '....aaa..'],
+    ['aa.......', 'aaa.ooooo', 'aaoobhbbb', '.abbhbbbb', '.obkkbbbb', '.obkrkbbb', '.obbkkkkk', '.obbkwkwk', '..obbkkkk', '...oobbbb', '....ooooo', '....aa...', '...aaa...'],
+    [...COCO_HEAD, '.obbbbbkk', '.obbkwkwk', 'a.obbkkkk', 'aa.oobbbb', 'aaa.ooooo', 'aaa.aa...', 'aa.aaa...'],
+  ].map((rows) => art('coco', rows, COCO_PAL, true));
+  function drawCoco(r) {
+    const hp = Math.ceil(r.hp || 1);
+    const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
+    const i = r.state === 'wind' ? 2 : r.state === 'slam' ? 3 : Math.floor(r.walk) & 1;
+    const s = hp <= 1 && !white ? COCO[i] : flyerSpr('coco', i, hp, white);
+    drawSpr(s, r.x + (r.state === 'wind' && (r.t >> 1) & 1 ? PX : 0), GROUND - (s.h >> 1) * PX);
+    if (r.state === 'wind') text('!', r.x, GROUND - 100, 4, '#ef4444', 'center');
+  }
+  /** Onda de choque do Coco: uma crista de terra a correr rente ao chão. */
+  const WAVE_COLS = [2, 3, 5, 7, 8, 6, 3]; // altura de cada coluna, de trás para a frente
+  function drawWave(w) {
+    const gx = snap(w.x);
+    WAVE_COLS.forEach((n, i) => {
+      const h = n + ((w.t >> 1) + i) % 2;
+      for (let y = 1; y <= h; y++) {
+        ctx.fillStyle = y === h ? '#fef3c7' : y > h - 3 ? '#f59e0b' : '#92400e';
+        dot(gx + (i - 3) * w.dir, GROUND / PX - y);
+      }
+    });
+  }
+
   // Gopher Escavador: cabeça grande com duas garras (b pelo, d sombra, k escuro, r olhos, p nariz, w dentes, c garras)
   const GOPHER_PAL = { b: '#f59e0b', d: '#b45309', k: DARK, r: '#ef4444', p: '#f472b6', w: '#fff7ed', c: '#e2e8f0' };
   const GOPHER = [
@@ -3187,7 +3453,12 @@
     if (f.kind === 'big') { const i = (frameT >> 3) & 1; drawSpr(plain ? BAT[i] : flyerSpr('big', i, hp, white), f.x, f.y); }
     else if (f.kind === 'small') { const i = (frameT >> 2) & 1; drawSpr(plain ? SPARK[i] : flyerSpr('small', i, hp, white), f.x, f.y); }
     else if (f.kind === 'mini') { const i = ((frameT + (f.sx | 0)) >> 3) & 1; drawSpr(plain ? MINI[i] : flyerSpr('mini', i, hp, white), f.x, f.y); }
-    else {
+    else if (f.kind === 'banana') {
+      const i = ((frameT >> 2) & 1) + (shielded(f) ? 0 : 2);
+      const x = f.x + (f.phase === 'lock' && (f.t >> 1) & 1 ? PX : 0);
+      drawSpr(plain || shielded(f) ? BANANA[i] : flyerSpr('banana', i, hp, white), x, f.y);
+      if (f.phase === 'lock') text('!', f.x, f.y - 76, 4, '#ef4444', 'center');
+    } else {
       const i = (frameT >> 4) & 1;
       drawSpr(plain ? MEDUSA[i] : flyerSpr('medusa', i, hp, white), f.x, f.y);
       if (f.shootT !== undefined && f.shootT < 24 && (f.shootT >> 2) % 2 === 0) { // a carregar o disparo
@@ -3503,6 +3774,7 @@
 
   // ==================================================================== desenho: jogo
   function drawBolt(b) {
+    if (b.kind === 'banana') { drawSpr(BANANA_DROP, b.x, b.y); return; }
     // raio em ziguezague, 7 pixels para trás ao longo da direção
     const v = Math.hypot(b.vx, b.vy) || 1;
     const ux = b.vx / v;
@@ -3835,8 +4107,9 @@
     for (const q of G.portals) glow(q.x, q.y, '#a78bfa', q.r * 4, 0.45 * (q.t / q.max));
     if (G.fountain) glow(G.fountain.x, GROUND - 30, '#38bdf8', 150, 0.35 + 0.1 * Math.sin(G.tick * 0.2));
     if (hasBig('orbit') && !G.player.dead) for (let i = 0; i < 3; i++) { const o = orbPos(i); glow(o.x, o.y, '#2dd4bf', 64, 0.55); }
-    if (G.player.star > 0 && !G.player.dead) glow(G.player.x, GROUND - 50, '#fde047', 170, 0.3 + 0.15 * Math.sin(G.tick * 0.4));
-    if (G.shield && !G.player.dead) glow(G.player.x, GROUND - 50, '#93c5fd', 140, 0.18);
+    if (G.player.star > 0 && !G.player.dead) glow(G.player.x, GROUND - 50 - G.player.h, '#fde047', 170, 0.3 + 0.15 * Math.sin(G.tick * 0.4));
+    if (G.shield && !G.player.dead) glow(G.player.x, GROUND - 50 - G.player.h, '#93c5fd', 140, 0.18);
+    for (const w of G.waves) glow(w.x, GROUND - 14, '#f59e0b', 110, 0.45);
     for (const fl of G.flyers) { // a Medusa brilha enquanto carrega
       if (fl.kind === 'medusa' && fl.shootT < 24) glow(fl.x, fl.y, '#34d399', 120, 0.25 + 0.2 * Math.sin(G.tick * 0.6));
     }
@@ -3900,13 +4173,15 @@
     for (const r of G.runners) {
       if (r.emerge > 0) ctx.globalAlpha = 1 - r.emerge / 30;
       const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
-      drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL);
+      if (r.kind === 'coco') drawCoco(r);
+      else drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL);
       drawPips(r.x, GROUND - 64, r);
       ctx.globalAlpha = 1;
     }
+    G.waves.forEach(drawWave);
     G.portals.forEach(drawPortal);
     if (G.boss) drawBoss(G.boss);
-    for (const f of G.flyers) { drawFlyer(f); drawPips(f.x, f.y - f.r - 6, f); }
+    for (const f of G.flyers) { drawFlyer(f); if (!shielded(f)) drawPips(f.x, f.y - f.r - 6, f); }
     G.bolts.forEach(drawBolt);
     G.shots.forEach(drawShot);
     G.beams.forEach(drawBeam);
@@ -3914,10 +4189,21 @@
     const p = G.player;
     const hero = G.run.look();
     const aim = p.aimT > 0 ? p.aim : null;
-    if (!p.dead && !(p.inv > 0 && p.star <= 0 && (G.tick >> 2) % 2)) {
+    for (const q of p.trail) { // rasto do dash
+      ctx.globalAlpha = (q.t / 12) * 0.35;
+      drawHero(q.x, GROUND - q.h, hero, { facing: p.dashDir, walk: 1, moving: true, aim: null, off: G.offWeapon });
+    }
+    ctx.globalAlpha = 1;
+    if (!p.dead && p.dashCool > 0) { // o dash a recarregar
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(p.x - 5 * PX, GROUND + 2 * PX, 10 * PX, PX);
+      ctx.fillStyle = hero.color;
+      ctx.fillRect(p.x - 5 * PX, GROUND + 2 * PX, Math.round(10 * (1 - p.dashCool / DASH_COOL)) * PX, PX);
+    }
+    if (!p.dead && !(p.inv > 0 && p.star <= 0 && p.dashT <= 0 && (G.tick >> 2) % 2)) {
       const ready = hero.weapon !== 'boomerang' || boomsOut() < boomMax();
-      drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready, off: G.offWeapon });
-      if (G.shield) drawShield(p.x, GROUND - 50);
+      drawHero(p.x, GROUND - p.h, hero, { facing: p.facing, walk: p.h > 0 ? 0 : p.walk, moving: p.vx !== 0 || p.h > 0, aim, ready, off: G.offWeapon });
+      if (G.shield) drawShield(p.x, GROUND - 50 - p.h);
     }
     if (hasBig('orbit') && !p.dead) drawOrbs();
     if (G.cut) {
@@ -3943,7 +4229,7 @@
         G.beams.forEach(drawBeam);
         if (!p.dead && !(p.inv > 0 && (G.tick >> 2) % 2)) { // tu: só uma silhueta muito fraca (10%)
           ctx.globalAlpha = 0.1 * b.dark;
-          drawHero(p.x, GROUND, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready: true, off: G.offWeapon });
+          drawHero(p.x, GROUND - p.h, hero, { facing: p.facing, walk: p.walk, moving: p.vx !== 0, aim, ready: true, off: G.offWeapon });
           ctx.globalAlpha = 1;
         }
       }
@@ -3966,7 +4252,7 @@
     }
     if (G.boss) drawBossBar(G.boss);
     if (G.cut) drawCut();
-    else if (G.hintT > 0 && !G.pick) drawDownHint(clamp(G.hintT / 40, 0, 1));
+    else if (mode.id === 'cave' && G.hints.length && !G.pick) drawHint(G.hints[0].l1, G.hints[0].l2, clamp(G.hints[0].t / 40, 0, 1));
     if (G.pick && !G.cut && !G.paused) drawPick();
     if (G.ask) G.ask.draw();
     if (G.paused) drawPause();
@@ -4041,7 +4327,7 @@
   /** Etiquetas curtas dos modificadores (HUD e pausa). */
   function modTags() {
     const out = G.devRun ? [['DEV', '#a3e635']] : [];
-    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', bounce: 'RICOCHETE', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO', dmg: 'DANO' };
+    const short = { speed: 'VEL', multi: 'PROJ', regen: 'REGEN', rate: 'RITMO', pierce: 'PERF', fat: 'GORDAS', shield: 'ESCUDO', frost: 'GELO', dmg: 'DANO' };
     for (const k in MODS) if (modN(k)) out.push([`${short[k]}${modN(k) > 1 ? ' ×' + modN(k) : ''}`, MODS[k].color]);
     for (const k in BIGS) if (hasBig(k)) out.push([BIGS[k].tag, BIGS[k].color]);
     if (G.ante) out.push(['PARADA ×1,5', '#f97316']);
@@ -4054,9 +4340,8 @@
   function downHintLines() {
     return ['DISPARA PARA BAIXO COM M OU ↓', touchOn ? 'TELEMÓVEL: PUXA O JOYSTICK DA DIREITA PARA BAIXO' : 'COMANDO XBOX: A OU ↓ NO D-PAD'];
   }
-  function drawDownHint(a) {
+  function drawHint(l1, l2, a) {
     ctx.globalAlpha = a * (0.75 + 0.25 * Math.sin(G.tick * 0.15));
-    const [l1, l2] = downHintLines();
     text(l1, W / 2, 130, 4, '#fde047', 'center', '#1e1240');
     text(l2, W / 2, 168, 2, '#e2e8f0', 'center');
     ctx.globalAlpha = 1;
@@ -4080,7 +4365,7 @@
       text('NOVO MONSTRO: GOPHER ESCAVADOR', W / 2, 236, 3, '#f59e0b', 'center');
       text('ESCAVA POR BAIXO DO CHÃO E SAI COM AS GARRAS', W / 2, 268, 2, '#e2e8f0', 'center');
       ctx.globalAlpha = 1;
-      drawDownHint(k);
+      drawHint(...downHintLines(), k);
     }
     text(touchOn ? 'TOCA PARA SALTAR' : 'ENTER / A PARA SALTAR', W - 24, H - 40, 2, '#64748b', 'right', null);
   }
@@ -4260,7 +4545,7 @@
 
   // ==================================================================== ciclo (60 passos lógicos/s)
   const kit = {
-    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
+    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, RICO_RANGE, ricochet, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,
