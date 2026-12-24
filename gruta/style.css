@@ -151,15 +151,19 @@ body.touch-on .tfs { display: block; }
   --c: #fde047;
 }
 
-/* dash e salto: só aparecem depois de desbloqueados */
+/* dash e salto: só aparecem depois de desbloqueados. Um por cima do outro, encostados à direita e
+   acima do sítio do polegar que dispara, para não taparem a gruta */
 .tdash, .tjump {
   position: absolute;
   display: none;
-  bottom: max(48px, calc(env(safe-area-inset-bottom) + 30px));
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  right: max(6px, env(safe-area-inset-right));
   border-radius: 50%;
 }
-.tdash { right: max(18px, env(safe-area-inset-right)); --c: #f472b6; }
-.tjump { right: calc(max(18px, env(safe-area-inset-right)) + 90px); --c: #4ade80; }
+.tjump { top: calc(max(6px, env(safe-area-inset-top)) + 50px); --c: #4ade80; }
+.tdash { top: calc(max(6px, env(safe-area-inset-top)) + 126px); --c: #f472b6; }
 .tgrab {
   position: absolute;
   display: none;
