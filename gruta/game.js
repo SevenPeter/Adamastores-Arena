@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.30'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.31'; // 0.<número do PR que trouxe esta versão>
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -268,15 +268,27 @@
   const ACTIONS = Object.keys(KEYMAP);
   const keys = {};
   let tapped = new Set();
-  // Modo de programador: escrever "dev" no menu inicial.
+  // Modo de programador: escrever "dev" no menu inicial, ou tocar nos heróis pela ordem DEV_TAPS (telemóvel).
   let devBuf = '';
   let devHero = null;
+  const DEV_TAPS = '012343210';
+  let devTaps = []; // últimos heróis tocados: { i, was = o herói que estava escolhido antes }
+  function openDev(hero) {
+    G.dev = { row: 0, mode: G.modeSel, level: 1, ante: 0, boss: 0 };
+    if (hero !== null) G.devHero = hero;
+    devBuf = '';
+    devTaps = [];
+  }
+  function devTap(i) {
+    devTaps = [...devTaps, { i, was: G.hero }].slice(-DEV_TAPS.length);
+    if (devTaps.map((q) => q.i).join('') === DEV_TAPS) openDev(devTaps[0].was);
+  }
   addEventListener('keydown', (e) => {
     if (typeof G !== 'undefined' && G.scene === 'title' && !e.repeat && /^Key[A-Z]$/.test(e.code)) {
       const ch = e.code.slice(3).toLowerCase();
       if (ch === 'd') devHero = G.hero; // o D e o E também mudam de herói: repõe-se no fim
       devBuf = (devBuf + ch).slice(-3);
-      if (devBuf === 'dev' && !G.dev) { G.dev = { row: 0, mode: G.modeSel, level: 1, ante: 0, boss: 0 }; if (devHero !== null) G.devHero = devHero; devBuf = ''; }
+      if (devBuf === 'dev' && !G.dev) openDev(devHero);
     }
     if (!e.repeat) tapped.add(e.code);
     keys[e.code] = true;
@@ -2977,6 +2989,7 @@
     sfx('select');
   }
   const devRowBox = (i) => ({ x: 340, y: 236 + i * 76, w: 600, h: 60 });
+  const BTN_DEV_EXIT = { x: 24, y: 24, w: 160, h: 60 };
   function updateDev() {
     const d = G.dev;
     if (G.devHero !== undefined) { G.hero = G.devHero; delete G.devHero; }
@@ -2987,6 +3000,7 @@
     if (pressed('left') || pressed('fl')) devStep(d, -1);
     if (pressed('right') || pressed('fr')) devStep(d, 1);
     for (const c of clicks) {
+      if (hit(c, BTN_DEV_EXIT)) { G.dev = null; sfx('select'); return; }
       DEV_ROWS.forEach((r, i) => {
         const b = devRowBox(i);
         if (!hit(c, b)) return;
@@ -3031,7 +3045,7 @@
     let start = pressed('ok');
     if (!start && (pressed('up') || pressed('down'))) { G.modeSel = (G.modeSel + (pressed('up') ? MODE_BTNS.length - 1 : 1)) % MODE_BTNS.length; sfx('select'); }
     for (const c of clicks) {
-      HEROES.forEach((h, i) => { if (hit(c, heroCard(i))) { G.hero = i; sfx('select'); } });
+      HEROES.forEach((h, i) => { if (hit(c, heroCard(i))) { devTap(i); G.hero = i; sfx('select'); } });
       MODE_BTNS.forEach((b, i) => { if (hit(c, b)) { G.modeSel = i; start = true; } });
     }
     if (start && locked(MODE_BTNS[G.modeSel].id)) { sfx('error'); return; }
@@ -4522,7 +4536,8 @@
       text(label, b.x + 24, b.y + 20, 3, '#e2e8f0');
       text(`◀ ${val} ▶`, b.x + b.w - 24, b.y + 20, 3, sel ? '#fde047' : '#cbd5e1', 'right');
     });
-    text('↑/↓ ESCOLHE · ←/→ MUDA · ENTER CONFIRMA · ESC SAI', W / 2, 632, 2, '#64748b', 'center');
+    button(BTN_DEV_EXIT, 'SAIR', false);
+    text(touchOn ? 'TOCA NO LADO ESQUERDO OU DIREITO DE UMA LINHA PARA MUDAR' : '↑/↓ ESCOLHE · ←/→ MUDA · ENTER CONFIRMA · ESC SAI', W / 2, 632, 2, '#64748b', 'center');
     text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 660, 2, '#64748b', 'center');
   }
 

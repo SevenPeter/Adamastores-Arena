@@ -389,7 +389,8 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 
 ## Modo de programador
 
-No menu inicial, escreve `dev` no teclado. Escolhes:
+No menu inicial, escreve `dev` no teclado. No telemóvel, toca nos Adamastores por esta ordem: 1 2 3 4 5 4 3 2 1
+(Pedro, Filipe, Fabian, Pires, Tiago, Pires, Fabian, Filipe, Pedro). O herói que tinhas escolhido mantém-se. Escolhes:
 
 - **Modo**: Story, Gruta, Crossing ou Autoclismo (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
