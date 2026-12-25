@@ -1,4 +1,4 @@
-// Gruta Viva: os heróis, os monstros e os chefes pintados (living.js tem o cenário).
+// Gruta HD: os heróis, os monstros e os chefes pintados (living.js tem o cenário).
 //
 // Cada figura é um esqueleto com volumes: membros (limb), bolas (ball) e recortes (poly) com luz de cima, em
 // 7 tons e pontilhado, a mesma linguagem do cenário. Os detalhes finos (caras, armas) são pixels postos à mão.
@@ -198,9 +198,9 @@ window.GRUTA_ACTORS = (() => {
       pal: { ...SKIN, W: '#f4f3ff', w: '#a9a6cf', k: '#2a1a2c' },
       top: '#5b3a94', sleeve: '#5b3a94', legs: '#2a2140', shoe: '#17121f', skin: '#dba27a', robe: true, id: 'pires',
     },
-    tiago: { // treinador dos bichos: boné verde, barba, casaco verde e calças de ganga
-      head: ['..GGGg..', '.gGLGGGg', '.gGGGGGg', '.gggggGGGL', '.hdskSk.', '.hhsSSSS', '.hhbsSs.', '..bbbmb.', '...bbb..'],
-      pal: { ...SKIN, G: '#2fa84f', g: '#14622d', L: '#8be59a', h: '#2b1a10', b: '#4a2c1b' },
+    tiago: { // treinador dos bichos: cabelo despenteado, barba farta, casaco verde e calças de ganga
+      head: ['.H.HHh..', '.hHHHHHh', 'hhHhHhSh', '.hhsSSSS', '.hdskSk.', '.hbsSSSS', '.bbBBBBb', '.bBBmmB.', '.bbBBBBb', '..bBBBb.', '...bbb..'],
+      pal: { ...SKIN, h: '#2b1a10', H: '#5c3a22', b: '#4a2816', B: '#8a5230', m: '#5e211d' },
       top: '#2f9e4e', sleeve: '#2f9e4e', legs: '#41639a', shoe: '#e7e5e4', skin: '#d39468', id: 'tiago',
     },
   };

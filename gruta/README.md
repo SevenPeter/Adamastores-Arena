@@ -6,7 +6,7 @@ Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript
 **Link (GitHub Pages):** https://sevenpeter.github.io/Adamastores-Arena/gruta/
 
 A versão (0.N, onde N é o número do PR) aparece no canto do menu inicial e na pausa.
-O menu inicial tem só botões, com a Gruta Viva e a música dela por trás. Os controlos de cada modo aparecem na pausa.
+O menu inicial tem só botões, com a Gruta HD e a música dela por trás. Os controlos de cada modo aparecem na pausa.
 
 Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 
@@ -107,7 +107,7 @@ Um T-Rex com um laser na cabeça.
 
 ## Movimentos que se desbloqueiam
 
-Só na Gruta e na Gruta Viva. Os níveis são `DASH_LEVEL` e `JUMP_LEVEL`, em `game.js`.
+Só na Gruta e na Gruta HD. Os níveis são `DASH_LEVEL` e `JUMP_LEVEL`, em `game.js`.
 
 - **Dash (nível 10):** arrancas uns 260 px para o lado para onde andas (ou para onde olhas), atravessas monstros e tiros e ficas
   invencível até um instante depois. Recarrega em 1 s (a barrinha por baixo dos pés). Também dá no ar.
@@ -177,9 +177,9 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 No código, `AIM.allowBelow = true` deixa disparar abaixo da horizontal (360°) para quando houver monstros a
 rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar para baixo quando disparas para cima.
 
-## Gruta Viva
+## Gruta HD
 
-O botão **GRUTA VIVA**, por baixo dos Adamastores, abre a mesma gruta com outra pintura. Regras, os três chefes, controlos e recorde são os da
+O botão **GRUTA HD**, por baixo dos Adamastores, abre a mesma gruta com outra pintura. Regras, os três chefes, controlos e recorde são os da
 Gruta, que continua igual no botão JOGAR.
 
 - É uma homenagem às paisagens de 256 cores de **Mark Ferrari**, com uma cena original: uma gruta à beira-mar, e ao fundo o Adamastor, um cabo com cara de gigante.
@@ -376,9 +376,9 @@ As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no 
 ```
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
-living.js     o cenário da Gruta Viva: a cena, a paleta animada e as estações
+living.js     o cenário da Gruta HD: a cena, a paleta animada e as estações
 lofi.js       a música das estações, a chuva e os trovões
-actors.js     as figuras da Gruta Viva: heróis, armas, monstros e chefes
+actors.js     as figuras da Gruta HD: heróis, armas, monstros e chefes
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 flush.js      o Autoclismo: campo, inimigos, armas e o Dom Folha Dupla
 flush-maps.js os andares do Autoclismo, em texto
@@ -424,7 +424,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 No menu inicial, escreve `dev` no teclado. No telemóvel, toca nos Adamastores por esta ordem: 1 2 3 4 5 4 3 2 1
 (Pedro, Filipe, Fabian, Pires, Tiago, Pires, Fabian, Filipe, Pedro). O herói que tinhas escolhido mantém-se. Escolhes:
 
-- **Modo**: Story, Gruta, Crossing, Autoclismo ou Gruta Viva (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta e a Gruta Viva têm chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta, Crossing, Autoclismo ou Gruta HD (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta e a Gruta HD têm chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).

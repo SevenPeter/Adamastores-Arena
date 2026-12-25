@@ -17,8 +17,8 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.34'; // 0.<número do PR que trouxe esta versão>
-  const PAINT = window.GRUTA_LIVING; // o cenário da Gruta Viva (living.js)...
+  const VERSION = '0.35'; // 0.<número do PR que trouxe esta versão>
+  const PAINT = window.GRUTA_LIVING; // o cenário da Gruta HD (living.js)...
   const CAST = window.GRUTA_ACTORS; // ...e as figuras (actors.js)
   const W = 1280;
   const H = 720;
@@ -401,7 +401,7 @@
 
   // ==================================================================== canvas
   const canvas = document.getElementById('game');
-  let ctx = canvas.getContext('2d', { alpha: false }); // na Gruta Viva os atores passam por outra tela (ver drawCave)
+  let ctx = canvas.getContext('2d', { alpha: false }); // na Gruta HD os atores passam por outra tela (ver drawCave)
   function resize() {
     const scale = Math.min(innerWidth / W, innerHeight / H);
     canvas.style.width = `${W * scale}px`;
@@ -625,7 +625,7 @@
   // ==================================================================== modos de jogo
   // Um modo é um objeto com o seu campo. Contrato:
   //   id, name            identificação (o recorde de cada modo fica guardado à parte)
-  //   cave                true = é a gruta (a antiga ou a Viva): chefes, dash, salto e dicas
+  //   cave                true = é a gruta (a antiga ou a HD): chefes, dash, salto e dicas
   //   grid                true = anda-se em 4 direções numa grelha isométrica; 'square' = numa grelha vista de cima
   //   noGun               true = neste modo não se dispara
   //   free                true = anda-se e dispara-se em qualquer ângulo (kit.vec)
@@ -646,7 +646,7 @@
   //   help(touch)         controlos, para mostrar na pausa
   const MODES = {};
   let mode = null;
-  // a Gruta Viva é o mesmo jogo, por isso partilha o recorde da Gruta
+  // a Gruta HD é o mesmo jogo, por isso partilha o recorde da Gruta
   const bestKey = (id) => (id === 'cave' || id === 'living' ? 'best' : `best.${id}`);
   const bestOf = (id) => +store.get(bestKey(id), 0) || 0;
 
@@ -772,9 +772,9 @@
     },
   };
 
-  /** Gruta Viva: as mesmas regras, com o cenário de living.js. */
-  MODES.living = { ...MODES.cave, id: 'living', name: 'Gruta Viva' };
-  const living = () => G.scene === 'title' || mode.id === 'living'; // o menu também se passa na Gruta Viva
+  /** Gruta HD: as mesmas regras, com o cenário de living.js. */
+  MODES.living = { ...MODES.cave, id: 'living', name: 'Gruta HD' };
+  const living = () => G.scene === 'title' || mode.id === 'living'; // o menu também se passa na Gruta HD
   const MENU_STAGE = 25 * 60; // passos que cada nível do ano fica no menu
   /** O cenário muda com o nível (5 estações de 3 níveis, sempre à volta). No menu vai passando. */
   const yearLevel = () => (G.scene === 'title' ? 1 + Math.floor(G.tick / MENU_STAGE) % 15 : G.level);
@@ -782,7 +782,7 @@
     if (living()) PAINT.setLevel(yearLevel());
   }
 
-  // Música da estação e som do tempo que faz (lofi.js). Só na Gruta Viva e no menu; na luta com o chefe toca a dele.
+  // Música da estação e som do tempo que faz (lofi.js). Só na Gruta HD e no menu; na luta com o chefe toca a dele.
   let lofi = null;
   function stepLofi() {
     if (!ac || ac.state !== 'running') return;
@@ -2988,7 +2988,7 @@
   // ==================================================================== menus
   // Botões por baixo dos heróis: um por modo de jogo. As duas grutas em cima, os outros jogos em baixo
   const MODE_BTNS = [
-    { id: 'living', label: 'GRUTA VIVA', x: 196, y: 532, w: 432, h: 68 },
+    { id: 'living', label: 'GRUTA HD', x: 196, y: 532, w: 432, h: 68 },
     { id: 'cave', label: 'JOGAR', x: 652, y: 532, w: 432, h: 68 },
     { id: 'story', label: 'STORY MODE', x: 196, y: 620, w: 280, h: 68 },
     { id: 'crossing', label: 'CROSSING MODE', x: 500, y: 620, w: 280, h: 68 },
@@ -3151,7 +3151,7 @@
     return { c, w, h };
   }
 
-  let painted = false; // true = figuras pintadas (Gruta Viva)
+  let painted = false; // true = figuras pintadas (Gruta HD)
   /** Figura de actors.js com a origem em (x, y) do ecrã, virada para dir. */
   function drawCast(s, x, y, dir = 1) {
     const left = snap(x);
@@ -3590,7 +3590,7 @@
     drawSpr(hp <= 1 && !white ? GOPHER[i] : flyerSpr('gopher', i, hp, white), g.x, g.y);
   }
 
-  /** Voador da Gruta Viva: 8 fotogramas por batida, cada um no seu tempo. */
+  /** Voador da Gruta HD: 8 fotogramas por batida, cada um no seu tempo. */
   function drawFlyerCast(f) {
     const t = G.tick + ((f.baseX || f.sx || 0) | 0);
     const lock = f.phase === 'lock';
@@ -3714,7 +3714,7 @@
     }
   }
 
-  /** Herói da Gruta Viva. Além do que drawHero usa: air (velocidade no ar, ou null) e dash. */
+  /** Herói da Gruta HD. Além do que drawHero usa: air (velocidade no ar, ou null) e dash. */
   function drawHeroCast(x, y, hero, o) {
     const act = o.dash ? 'dash' : o.air != null ? (o.air > 0 ? 'jump' : 'fall') : o.moving ? 'walk' : 'idle';
     const f = act === 'walk' ? Math.floor(o.walk * 2) & 7 : act === 'idle' ? (G.tick >> 3) & 7 : 0;
@@ -4642,12 +4642,12 @@
     text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 660, 2, '#64748b', 'center');
   }
 
-  /** Menu inicial: a Gruta Viva por trás, os botões e a versão. Mais nada. */
+  /** Menu inicial: a Gruta HD por trás, os botões e a versão. Mais nada. */
   function drawTitle() {
     drawWorld();
     const t = G.tick;
     text(`V${VERSION}`, W - 16, 16, 2, '#e2e8f0', 'right');
-    painted = true; // os heróis da Gruta Viva
+    painted = true; // os heróis da Gruta HD
     HEROES.forEach((h, i) => {
       const b = heroCard(i);
       const sel = i === G.hero;

@@ -1,4 +1,4 @@
-/* Gruta Viva: a música lofi de cada estação e o som da chuva e da trovoada.
+/* Gruta HD: a música lofi de cada estação e o som da chuva e da trovoada.
  *
  * Tudo sintetizado (WebAudio, sem ficheiros). Cada canção é texto: acordes, melodia e padrões de bateria.
  * O motor não tem temporizadores: o jogo chama pump() a cada passo e marcam-se as notas do próximo meio segundo.
