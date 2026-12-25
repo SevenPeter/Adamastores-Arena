@@ -1151,7 +1151,6 @@ window.GRUTA_MODES.flush = (kit) => {
     startAnte() {},
     anteText: '',
     progress: () => ({ k: S.i / MAPS.length, label: '' }),
-    blurb: { name: 'AUTOCLISMO', desc: 'Sem poderes, contra a máfia do papel higiénico' },
     help: (touch) => keysHelp(touch),
     debug: () => ({ S, L, film, cam, sees, canWalk, loadFloor, card, play, win, SOLID }),
   };

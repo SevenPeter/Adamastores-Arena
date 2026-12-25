@@ -798,7 +798,6 @@ window.GRUTA_MODES.story = (kit) => {
     },
     /** Peças que os outros capítulos também usam. */
     tools: { WIPE, FADE, box, stepMotes, drawMsg, drawWipe },
-    blurb: { name: 'MODO HISTÓRIA', desc: 'Destrói os inimigos e fica com o poder deles' },
     help: (touch) => (touch
       ? [`${chapters().length} CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE`, 'TELEMÓVEL: ARRASTA O DEDO PARA TE MEXERES']
       : [`${chapters().length} CAPÍTULOS · CADA INIMIGO DERROTADO TORNA-TE MAIS FORTE`, 'WASD OU SETAS PARA TE MEXERES · COMANDO XBOX: ANALÓGICO OU D-PAD · ESC / ☰ PAUSA']),
