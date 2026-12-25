@@ -106,7 +106,7 @@ Um T-Rex com um laser na cabeça.
 
 ## Movimentos que se desbloqueiam
 
-Só na Gruta. Os níveis são `DASH_LEVEL` e `JUMP_LEVEL`, em `game.js`.
+Só na Gruta e na Gruta Viva. Os níveis são `DASH_LEVEL` e `JUMP_LEVEL`, em `game.js`.
 
 - **Dash (nível 10):** arrancas uns 260 px para o lado para onde andas (ou para onde olhas), atravessas monstros e tiros e ficas
   invencível até um instante depois. Recarrega em 1 s (a barrinha por baixo dos pés). Também dá no ar.
@@ -175,6 +175,18 @@ Grandes (nível 5, 10, 15...; cada um só uma vez):
 
 No código, `AIM.allowBelow = true` deixa disparar abaixo da horizontal (360°) para quando houver monstros a
 rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar para baixo quando disparas para cima.
+
+## Gruta Viva
+
+O cartão **GRUTA VIVA**, à direita dos Adamastores, abre a mesma gruta com outra pintura. Regras, chefes, controlos e recorde são os da
+Gruta, que continua igual no botão JOGAR.
+
+- É uma homenagem às paisagens de 256 cores de **Mark Ferrari**, com uma cena original: uma gruta à beira-mar, e ao fundo o Adamastor, um cabo com cara de gigante.
+- A cena é pintada uma só vez, em índices de uma paleta de 256 cores. O que se mexe é a **paleta**: a cascata, o mar, o lago, os
+  cristais, os cogumelos e os olhos nos túneis são cores a rodar. Só a chuva, os pingos e as estrelas são postos por cima.
+- A **luz muda com o nível**: noite, madrugada, manhã, pôr do sol e tempestade (nos níveis 5, 10, 15..., os do chefe). Depois recomeça.
+- Monstros e chefes ganham volume, contorno escuro e reflexo no chão molhado; o rastejante tem corpo.
+- Está tudo em `living.js`. As cores de cada hora estão no topo (`slots(...)`, uma lista por hora).
 
 ## Crossing mode
 
@@ -347,6 +359,7 @@ As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no 
 ```
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
+living.js     a pintura da Gruta Viva: a cena, a paleta animada e o volume dos monstros
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 flush.js      o Autoclismo: campo, inimigos, armas e o Dom Folha Dupla
 flush-maps.js os andares do Autoclismo, em texto
@@ -392,7 +405,7 @@ Manter o botão de disparo carregado dispara em rajada. O recorde fica guardado 
 No menu inicial, escreve `dev` no teclado. No telemóvel, toca nos Adamastores por esta ordem: 1 2 3 4 5 4 3 2 1
 (Pedro, Filipe, Fabian, Pires, Tiago, Pires, Fabian, Filipe, Pedro). O herói que tinhas escolhido mantém-se. Escolhes:
 
-- **Modo**: Story, Gruta, Crossing ou Autoclismo (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta tem chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
+- **Modo**: Story, Gruta, Crossing, Autoclismo ou Gruta Viva (no Autoclismo escolhe-se o andar, e o 1 começa pela cena do roubo) (só a Gruta e a Gruta Viva têm chefe; no Story, 1-3 são as raquetes, 4-6 a muralha, 7-9 a serpente, 10-12 os blocos, 13-15 a grelha, 16-18 o Crossing, 19-21 o labirinto, 22-24 a órbita, 25-27 a cidade e 28-30 o enxame. O 7, o 10 e o 13 começam pela cena que lá leva. Começa logo a seguir ao nível
   anterior, com a cor do corpo, a resposta à arma e os modificadores ao calhas).
 - **Nível inicial** de 1 a 35 (com a parada aumentada, mínimo 5).
 - **Aumentar a parada**: sim/não (já começa com câmara larga, gophers e disparo para baixo).
