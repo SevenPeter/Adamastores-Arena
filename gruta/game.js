@@ -17,7 +17,8 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.31'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.32'; // 0.<número do PR que trouxe esta versão>
+  const PAINT = window.GRUTA_LIVING; // a pintura da Gruta Viva (living.js)
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -262,7 +263,7 @@
   const freePlay = () => !!mode && mode.free && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.film;
   let padVec = { move: null, fire: null };
   // Dash e salto: só na Gruta e só depois de desbloqueados.
-  const cavePlay = () => !!mode && mode.id === 'cave' && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.cut;
+  const cavePlay = () => !!mode && mode.cave && G.scene === 'play' && !G.paused && !G.pick && !G.ask && !G.cut;
   const canDash = () => cavePlay() && G.level >= DASH_LEVEL;
   const canJump = () => cavePlay() && G.level >= JUMP_LEVEL;
   const ACTIONS = Object.keys(KEYMAP);
@@ -399,7 +400,7 @@
 
   // ==================================================================== canvas
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d', { alpha: false });
+  let ctx = canvas.getContext('2d', { alpha: false }); // na Gruta Viva os atores passam por outra tela (ver drawCave)
   function resize() {
     const scale = Math.min(innerWidth / W, innerHeight / H);
     canvas.style.width = `${W * scale}px`;
@@ -623,6 +624,7 @@
   // ==================================================================== modos de jogo
   // Um modo é um objeto com o seu campo. Contrato:
   //   id, name            identificação (o recorde de cada modo fica guardado à parte)
+  //   cave                true = é a gruta (a antiga ou a Viva): chefes, dash, salto e dicas
   //   grid                true = anda-se em 4 direções numa grelha isométrica; 'square' = numa grelha vista de cima
   //   noGun               true = neste modo não se dispara
   //   free                true = anda-se e dispara-se em qualquer ângulo (kit.vec)
@@ -643,7 +645,8 @@
   //   help(touch)         linhas de ajuda no menu; blurb = { name, desc } em vez da arma
   const MODES = {};
   let mode = null;
-  const bestKey = (id) => (id === 'cave' ? 'best' : `best.${id}`);
+  // a Gruta Viva é o mesmo jogo, por isso partilha o recorde da Gruta
+  const bestKey = (id) => (id === 'cave' || id === 'living' ? 'best' : `best.${id}`);
   const bestOf = (id) => +store.get(bestKey(id), 0) || 0;
 
   /** Entra num modo com a partida atual. É só isto que é preciso para trocar de modo a meio. */
@@ -674,6 +677,7 @@
       newBest: false,
     });
     enterMode(id);
+    if (id === 'living') PAINT.setHour(0, true);
   }
   function toTitle() {
     G.scene = 'title';
@@ -744,6 +748,7 @@
   MODES.cave = {
     id: 'cave',
     name: 'Gruta',
+    cave: true,
     grid: false,
     weapon: () => HEROES[G.hero].weapon,
     enter: enterCave,
@@ -765,6 +770,15 @@
       return { k: G.levelKills / q, label: G.boss ? '' : `${Math.min(G.levelKills, q)}/${q}` };
     },
   };
+
+  /** Gruta Viva: as mesmas regras, com o cenário de living.js. */
+  MODES.living = { ...MODES.cave, id: 'living', name: 'Gruta Viva' };
+  const living = () => (G.scene === 'title' ? MODE_BTNS[G.modeSel].id : mode.id) === 'living';
+  /** A luz muda com o nível: noite, madrugada, manhã, pôr do sol e tempestade (a do chefe). No menu vai passando. */
+  function stepHour() {
+    if (G.scene === 'title') PAINT.setHour(Math.floor(G.tick / 480) % 5);
+    else if (mode.id === 'living') PAINT.setHour((G.level - 1) % 5);
+  }
 
   // Dificuldade: sobe a cada nível limpo (mais monstros, mais tiros).
   // A velocidade dos monstros sobe à parte: +1% a cada 20 s de jogo (G.speedMul).
@@ -2657,7 +2671,8 @@
   const dealCards = (big) => G.run.dealCards(big, mode.weapon());
   function openPick() {
     if (G.story && G.story.cleared()) return; // a história decide o que vem a seguir
-    if (mode.id === 'cave' && G.level === FLUSH_LEVEL && !G.run.flushDone) { // roubam-te os poderes: vai buscá-los
+    if (mode.cave && G.level === FLUSH_LEVEL && !G.run.flushDone) { // roubam-te os poderes: vai buscá-los
+      G.run.home = mode.id;
       G.run.flushDone = true;
       if (!G.devRun) store.set('flush', '1');
       later(() => enterMode('flush'));
@@ -2778,7 +2793,7 @@
   function endFlush(score) {
     if (score > bestOf('flush') && !G.devRun) store.set(bestKey('flush'), score);
     if (!G.run.flushDone) { toTitle(); return; }
-    enterMode('cave');
+    enterMode(G.run.home);
     openPick();
   }
   /** Adia uma troca de modo ou uma pergunta para o fim do passo, quando já ninguém está a usar o campo. */
@@ -2953,6 +2968,7 @@
     { id: 'cave', label: 'JOGAR', x: 378, y: 596, w: 250, h: 60 },
     { id: 'crossing', label: 'CROSSING MODE', x: 652, y: 596, w: 250, h: 60 },
     { id: 'flush', label: 'AUTOCLISMO', x: 926, y: 596, w: 250, h: 60 },
+    { id: 'living', label: 'GRUTA VIVA', x: 996, y: 336, w: 252, h: 148, thumb: true }, // cartão com a cena em miniatura
   ];
   const locked = (id) => id === 'flush' && store.get('flush', '') !== '1';
   const BTN_RESUME = { x: 496, y: 340, w: 288, h: 56 };
@@ -2984,7 +3000,7 @@
       else d.level += dir;
     }
     if (r === 'ante') d.ante = d.ante ? 0 : 1;
-    if (r === 'boss' && devMode(d).id === 'cave') d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
+    if (r === 'boss' && devMode(d).cave) d.boss = (d.boss + DEV_BOSSES.length + dir) % DEV_BOSSES.length;
     devFix(d);
     sfx('select');
   }
@@ -3024,7 +3040,7 @@
     newGame(MODE_BTNS[d.mode].id);
     G.devRun = true;
     if (mode.levels) { mode.startAt(d.level); return; } // história: trata ela das escolhas pelo caminho
-    const cave = mode.id === 'cave';
+    const cave = !!mode.cave;
     for (let L = 1; L < d.level; L++) {
       randomCard((L + 1) % BIG_EVERY === 0 || (L % BOSS_EVERY === 0));
     }
@@ -3067,6 +3083,7 @@
   function step() {
     G.tick++;
     poll();
+    stepHour();
     if (G.scene === 'title') updateTitle();
     else if (G.scene === 'play') updatePlay();
     else updateOver();
@@ -3110,7 +3127,9 @@
   }
 
   /** Desenha um sprite centrado em (x, y) do ecrã, alinhado à grelha. */
+  let painted = false; // true = os sprites levam volume (Gruta Viva)
   function drawSpr(s, x, y, scale = PX) {
+    if (painted) s = PAINT.shade(s);
     const left = (Math.round(x / scale) - (s.w >> 1)) * scale;
     const top = (Math.round(y / scale) - (s.h >> 1)) * scale;
     ctx.drawImage(s.c, left, top, s.w * scale, s.h * scale);
@@ -4170,7 +4189,8 @@
   function drawBloom() {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    drawCrystals(true);
+    if (living()) for (const l of PAINT.lights) glow(l.x * PX, (l.y - 6) * PX, l.c ? '#a78bfa' : '#22d3ee', l.r * 9, 0.13 + 0.05 * Math.sin(G.tick * 0.035 + l.c * 2.2));
+    else drawCrystals(true);
     bloomShots(G.shots, G.beams, G.bolts);
     if (G.boss && G.boss.laser) {
       const L = G.boss.laser;
@@ -4199,6 +4219,7 @@
 
   function drawWorld() {
     ctx.imageSmoothingEnabled = false;
+    if (living()) { PAINT.draw(ctx, G.tick, G.scene !== 'title' && G.camZ < 1); return; }
     if (G.camZ < 1) ctx.drawImage(under, 0, UNDER_TOP, W, under.height * PX);
     ctx.drawImage(bg, 0, 0, W, H);
     drawCrystals(false);
@@ -4232,8 +4253,20 @@
     ctx.globalAlpha = 1;
   }
 
+  /** Rastejante da Gruta Viva: com corpo em vez de linhas. */
+  function drawHound(r, pal) {
+    ctx.save();
+    ctx.translate((snap(r.x) + (r.dir < 0 ? 1 : 0)) * PX, 0);
+    ctx.scale(r.dir, 1);
+    const c = PAINT.hound(pal, Math.floor(r.walk));
+    ctx.drawImage(c.c, -12 * PX, (GG - 16) * PX, c.w * PX, c.h * PX);
+    ctx.restore();
+  }
+
   function drawCave() {
     const z = G.camZ;
+    const art = living();
+    const screen = ctx;
     if (z < 1) { // câmara afastada: o que fica fora da gruta é rocha
       ctx.fillStyle = '#0b0915';
       ctx.fillRect(0, 0, W, H);
@@ -4242,11 +4275,12 @@
     if (z < 1) { ctx.translate((W / 2) * (1 - z), 0); ctx.scale(z, z); }
     shakeScreen();
     drawWorld();
-    if (z < 1) { // paredes laterais continuam para fora do ecrã antigo
+    if (z < 1 && !art) { // paredes laterais continuam para fora do ecrã antigo
       ctx.fillStyle = '#16112a';
       ctx.fillRect(-400, 0, 400, DEEP + 60);
       ctx.fillRect(W, 0, 400, DEEP + 60);
     }
+    if (art) { ctx = PAINT.begin(); painted = true; } // daqui até ao end() desenha-se na tela dos atores
     for (const g of G.gophers) { drawGopher(g); drawPips(g.x, g.y - 34, g); }
 
     if (G.fountain) drawFountain(G.fountain);
@@ -4255,7 +4289,11 @@
       if (r.emerge > 0) ctx.globalAlpha = 1 - r.emerge / 30;
       const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
       if (r.kind === 'coco') drawCoco(r);
-      else drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL);
+      else {
+        const pal = r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL;
+        if (art) drawHound(r, pal);
+        else drawRunnerPx(snap(r.x), GG, r.dir, r.walk, pal);
+      }
       drawPips(r.x, GROUND - 64, r);
       ctx.globalAlpha = 1;
     }
@@ -4294,6 +4332,7 @@
         drawSpr(GOPHER[bo.roar ? 1 : 0], W / 2 + jig, bo.y, PX * 6);
       }
     }
+    if (art) { ctx = screen; PAINT.end(ctx); }
     G.rings.forEach(drawRing);
 
     drawParts();
@@ -4316,6 +4355,7 @@
       }
     }
 
+    painted = false;
     drawTexts();
     ctx.restore();
   }
@@ -4333,7 +4373,7 @@
     }
     if (G.boss) drawBossBar(G.boss);
     if (G.cut) drawCut();
-    else if (mode.id === 'cave' && G.hints.length && !G.pick) drawHint(G.hints[0].l1, G.hints[0].l2, clamp(G.hints[0].t / 40, 0, 1));
+    else if (mode.cave && G.hints.length && !G.pick) drawHint(G.hints[0].l1, G.hints[0].l2, clamp(G.hints[0].t / 40, 0, 1));
     if (G.pick && !G.cut && !G.paused) drawPick();
     if (G.ask) G.ask.draw();
     if (G.paused) drawPause();
@@ -4524,7 +4564,7 @@
       mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
       level: story ? [story.id === 'flush' ? 'ANDAR' : 'NÍVEL DA HISTÓRIA', story.levelName(d.level)] : ['NÍVEL INICIAL', String(d.level)],
       ante: ['PARADA AUMENTADA', story ? '-' : d.ante ? 'SIM' : 'NÃO'],
-      boss: ['CHEFE', story ? '-' : devMode(d).id !== 'cave' ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
+      boss: ['CHEFE', story ? '-' : !devMode(d).cave ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
       play: ['JOGAR', ''],
     };
     DEV_ROWS.forEach((r, i) => {
@@ -4548,7 +4588,7 @@
     const t = G.tick;
     // monstros a passear dos lados
     drawFlyer({ kind: 'big', x: 150 + Math.sin(t * 0.01) * 40, y: 330 + Math.sin(t * 0.03) * 30 });
-    drawFlyer({ kind: 'small', x: 1130 + Math.sin(t * 0.02) * 40, y: 360 + Math.cos(t * 0.05) * 40 });
+    drawFlyer({ kind: 'small', x: 220 + Math.sin(t * 0.02) * 40, y: 450 + Math.cos(t * 0.05) * 20 });
 
     titleText('GRUTA DOS ADAMASTORES', W / 2, 44, 7, '#a5f3fc', '#8b5cf6');
     text(`V${VERSION}`, W - 16, 16, 2, '#64748b', 'right');
@@ -4579,23 +4619,31 @@
     });
     const hero = HEROES[G.hero];
     const sel = MODE_BTNS[G.modeSel].id;
-    const wpn = sel === 'cave' ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
+    const wpn = MODES[sel].cave ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
     const shut = locked(sel);
     const blurb = shut ? { name: '???', desc: `Limpa o nível ${FLUSH_LEVEL} da Gruta para descobrir` } : MODES[sel].blurb || { name: `ARMA: ${wpn.name}`, desc: wpn.desc };
     text(blurb.name, W / 2, 496, 3, hero.color, 'center');
     text(blurb.desc, W / 2, 528, 2, '#e2e8f0', 'center');
 
     // controlos
-    const lines = shut ? [] : sel !== 'cave' ? MODES[sel].help(touchOn) : touchOn
+    const lines = shut ? [] : !MODES[sel].cave ? MODES[sel].help(touchOn) : touchOn
       ? ['TELEMÓVEL: ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
       : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
         'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
     lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
     if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
-    MODE_BTNS.forEach((b, i) => button(b, locked(b.id) ? '???' : b.label, i === G.modeSel && (t >> 4) % 2 === 0));
-    text('▶', MODE_BTNS[G.modeSel].x - 20, 616, 3, '#fde047', 'center');
+    MODE_BTNS.forEach((b, i) => {
+      const hot = i === G.modeSel && (t >> 4) % 2 === 0;
+      if (!b.thumb) { button(b, locked(b.id) ? '???' : b.label, hot); return; }
+      pbox(b, '#04040c', i === G.modeSel ? (hot ? '#f8fafc' : '#67e8f9') : '#67e8f9');
+      PAINT.thumb(ctx, t, b.x + 2 * PX, b.y + 2 * PX, b.w - 4 * PX, b.h - 4 * PX);
+      ctx.fillStyle = hot ? '#0e7490' : 'rgba(4,4,12,.72)';
+      ctx.fillRect(b.x + 2 * PX, b.y + b.h - 10 * PX, b.w - 4 * PX, 8 * PX);
+      text(b.label, b.x + b.w / 2, b.y + b.h - 34, 3, '#f8fafc', 'center');
+    });
+    text('▶', MODE_BTNS[G.modeSel].x - 20, MODE_BTNS[G.modeSel].y + MODE_BTNS[G.modeSel].h / 2 - 10, 3, '#fde047', 'center');
     text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER E DEPOIS NO MODO DE JOGO' : '←/→ ESCOLHE O ADAMASTOR · ↑/↓ ESCOLHE O MODO · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
-    const bests = MODE_BTNS.filter((b) => bestOf(b.id)).map((b) => `${MODES[b.id].name}: ${bestOf(b.id)}`);
+    const bests = MODE_BTNS.filter((b) => b.id !== 'living' && bestOf(b.id)).map((b) => `${MODES[b.id].name}: ${bestOf(b.id)}`);
     if (bests.length) text(`RECORDES · ${bests.join(' · ')}`, W / 2, 696, 2, '#fde047', 'center');
   }
 

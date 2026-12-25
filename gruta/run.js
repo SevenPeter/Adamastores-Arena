@@ -118,6 +118,7 @@ window.GRUTA_CORE = (() => {
       this.bossReward = false; // a próxima escolha é de modificadores grandes
       this.devRun = false;
       this.bodyColor = null; // cor do corpo escolhida na história (null = a do Adamastor)
+      this.home = 'cave'; // gruta a que se volta depois do Autoclismo ('cave' ou 'living')
       this.flushDone = false; // já passou pelo Autoclismo (flush.js)
       this.stolen = null; // o que o Dom Folha Dupla levou, enquanto não se recupera
       this.armed = true; // false: ainda não aceitou a arma (história)
