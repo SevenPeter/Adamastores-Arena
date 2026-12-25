@@ -3,7 +3,8 @@
 //
 // Como funciona: a cena é pintada UMA vez, em índices de 0 a 255 (um byte por pixel, `base`). Depois disso os
 // pixels nunca mudam; o que muda é a paleta. Rodar um grupo de cores faz a água correr, os cristais pulsar e o
-// mar brilhar, e trocar a paleta toda muda a hora do dia. Só a chuva e os pingos são postos por cima.
+// mar brilhar, e trocar a paleta toda muda a hora do dia e a estação. Só o tempo que faz (chuva, neve, pétalas) e os
+// pingos são postos por cima. Os heróis e os monstros estão em actors.js.
 //
 // Medidas em pixels da arte (1 = 4 px do jogo). A tela vai além dos 320x180 porque a câmara se afasta
 // depois de "Aumentar a parada": x de -56 a 376 e y de 0 a 250.
@@ -23,10 +24,9 @@ window.GRUTA_LIVING = (() => {
   // ==================================================================== paleta
   // Cada grupo tem as cores às 5 horas do dia: noite, madrugada, manhã, pôr do sol e tempestade.
   // As cores dadas são pontos do degradé; os tons do meio são calculados.
-  const TIMES = ['NOITE', 'MADRUGADA', 'MANHÃ', 'PÔR DO SOL', 'TEMPESTADE'];
   const rgb = (h) => { const n = parseInt(h, 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const SLOTS = {}; // nome -> { at, n }
-  const KEYS = TIMES.map(() => new Float32Array(256 * 3)); // a paleta inteira de cada hora
+  const KEYS = [0, 1, 2, 3, 4].map(() => new Float32Array(256 * 3)); // a paleta inteira de cada hora
   const CYCLES = []; // { at, n, speed }: grupos que rodam (cores por segundo)
   let used = 1; // o 0 é preto
   /** Reserva n cores. keys: 5 listas de cores (ou 1, igual a todas as horas). cycle: cores por segundo. */
@@ -66,11 +66,12 @@ window.GRUTA_LIVING = (() => {
   const FALL = slots('fall', 12, ['14306a 28549a 5c94c4 c4e4f4 5c94c4 28549a 1c3c78 4478b0', '3e2a62 6c4882 b07c9c f8d0c0 b07c9c 6c4882 4c3470 9c6890', '1c5c7c 3c8c9c 84c4c4 f4fff8 84c4c4 3c8c9c 246c88 64acb0', '4c1c44 86384c c86c4c ffe09c c86c4c 86384c 5c2448 b0583c', '142628 263e3e 4c6a64 9cb8ac 4c6a64 263e3e 1a2e30 3c5854'], 24);
   const POOL = slots('pool', 12, ['081838 0e2850 1c4678 5488b4 1c4678 0e2850', '241844 40285e 744676 d08c94 744676 40285e', '0a3444 0f4e5c 20747a 74b8a8 20747a 0f4e5c', '281038 4e1a42 88363e f09c54 88363e 4e1a42', '081012 101c1e 1e302e 4c645a 1e302e 101c1e'], 9);
   const WET = slots('wet', 10, ['0a1026 14264c 2c5484 7cacd0 2c5484 14264c', '1c1232 3c224e 7c446c e09c90 7c446c 3c224e', '101e20 1e3c40 46706c a4c8ac 46706c 1e3c40', '200a20 48182c 8a3a34 f8a858 8a3a34 48182c', '060a0c 0f1719 1f2e2d 506860 1f2e2d 0f1719'], 2.5);
-  const MIST = slots('mist', 8, ['182c5a 28487c 4470a0 28487c', '5a3866 84507a b87c90 84507a', '2c6474 508c94 8cb8b4 508c94', '6a2844 a0483e d88050 a0483e', '18282a 283c3c 40585a 283c3c'], 3);
-  const FUNGI = slots('fungi', 8, ['0c3a2c 1c7a54 58d490 d8ffd0 58d490 1c7a54'], 3);
+  const MIST = slots('mist', 6, ['182c5a 28487c 4470a0 28487c', '5a3866 84507a b87c90 84507a', '2c6474 508c94 8cb8b4 508c94', '6a2844 a0483e d88050 a0483e', '18282a 283c3c 40585a 283c3c'], 3);
+  const FUNGI = slots('fungi', 6, ['0c3a2c 1c7a54 58d490 d8ffd0 58d490 1c7a54'], 3);
   const EYES = slots('eyes', 4, ['000000']);
   const EARTH = slots('earth', 11, ['05040c 100c20 201834 3a2c50 665078', '08040c 1a0e20 341c30 5c3448 966068', '080604 1a1410 342a20 5c4c38 988460', '080406 1c0c10 3a1a18 68341f a8643c', '030405 0b0e10 191e20 303836 5a6660']);
-  const ORE = slots('ore', 8, ['7a2408 d85810 ffb030 fff0a0 ffb030 d85810'], 3);
+  const ORE = slots('ore', 6, ['7a2408 d85810 ffb030 fff0a0 ffb030 d85810'], 3);
+  const LEAF = slots('leaf', 10, ['000000']); // o que cada estação tem de seu: flor, folha, brasa ou neve
 
   // ==================================================================== ruído
   const hash = (x, y, s = 0) => {
@@ -316,7 +317,7 @@ window.GRUTA_LIVING = (() => {
     for (let y = 122; y < 146; y++) {
       for (let x = FALL_X - 26; x < FALL_X + 28; x++) {
         const k = 1 - Math.hypot((x - FALL_X) / 25, (y - 139) / 13);
-        if (k * (0.45 + 0.9 * noise(x / 6, y / 4, 107)) > bay(x, y)) put(x, y, MIST.at + ((Math.floor(noise(x / 5, y / 4, 108) * 12) - ((y / 3) | 0) + 32) % 8));
+        if (k * (0.45 + 0.9 * noise(x / 6, y / 4, 107)) > bay(x, y)) put(x, y, MIST.at + ((Math.floor(noise(x / 5, y / 4, 108) * 12) - ((y / 3) | 0) + 36) % 6));
       }
     }
   }
@@ -455,7 +456,7 @@ window.GRUTA_LIVING = (() => {
         if (f.crack < 0.09) v -= 0.16;
         if (Math.abs(y - a) < 1 || (y >= b && y < b + 1.2)) v = 0.82;
         const vein = Math.abs(fbm(x / 24, y / 16, 156) - 0.5);
-        if (vein < 0.009 && y > 186 && noise(x / 30, y / 30, 157) > 0.45) { put(x, y, ORE.at + (((x + y) >> 1) & 7)); continue; }
+        if (vein < 0.009 && y > 186 && noise(x / 30, y / 30, 157) > 0.45) { put(x, y, ORE.at + (((x + y) >> 1) % 6)); continue; }
         if (vein < 0.03) v += 0.16;
         rock(x, y, clamp(v, 0.03, 0.9), EARTH);
       }
@@ -495,8 +496,8 @@ window.GRUTA_LIVING = (() => {
     // cogumelos que brilham
     for (const [x, y, k] of [[180, 151, 2], [185, 154, 3], [190, 152, 2], [262, 153, 3], [267, 155, 2], [113, 154, 2], [118, 156, 3], [35, 151, 2], [-48, 152, 3], [362, 153, 3], [306, 74, 2], [311, 77, 3], [8, 92, 2]]) {
       for (let j = 0; j < k + 1; j++) ramp(x, y - j, FAR, 0.6);
-      for (let i = -k; i <= k; i++) put(x + i, y - k - 1, FUNGI.at + ((i + k) & 7));
-      for (let i = -k + 1; i < k; i++) put(x + i, y - k - 2, FUNGI.at + ((i + k + 2) & 7));
+      for (let i = -k; i <= k; i++) put(x + i, y - k - 1, FUNGI.at + ((i + k) % 6));
+      for (let i = -k + 1; i < k; i++) put(x + i, y - k - 2, FUNGI.at + ((i + k + 2) % 6));
     }
   }
 
@@ -519,40 +520,326 @@ window.GRUTA_LIVING = (() => {
     LIGHTS.forEach((l, i) => { if (l.y < 180) cluster(l.x, l.y, [0.75, 0.42, 1, 0.85, 0.36, 0.6, 1, 1][i], l.c, i); });
   }
 
+  // ==================================================================== estações
+  // O ano dá a volta em 15 níveis: 5 estações de 3 níveis (início, meio, pleno), cada nível um pouco diferente do
+  // anterior. Os níveis de chefe (5, 10, 15...) calham sempre com mau tempo.
+  //   ramps    cores próprias, à luz do dia: a hora escurece-as (glow: as que têm luz própria e não escurecem)
+  //   tint     multiplica as cores do céu, da água e da rocha
+  //   flow     velocidade da cascata e do lago (1 = normal)
+  //   light    por nível: quanto há de noite, madrugada, manhã, pôr do sol e tempestade
+  //   weather  por nível: [o que cai, quantos]
+  const SEASONS = [
+    {
+      id: 'spring', names: ['INÍCIO DA PRIMAVERA', 'MEIO DA PRIMAVERA', 'PLENA PRIMAVERA'],
+      ramps: { leaf: '5a1f42 a8487c e88ab4 ffd0e2 fff4f8', moss: '0a1c08 245018 5c9030 c0e070' },
+      tint: { sky: [1.02, 1, 1.06], water: [1, 1.03, 1.02], land: [1.02, 1.02, 1] }, flow: 1.1, ambient: '#ffc8e0',
+      light: [[0.3, 0.7, 0, 0, 0], [0, 0.55, 0.45, 0, 0], [0, 0.12, 0.88, 0, 0]],
+      weather: [['petal', 14], ['petal', 28], ['petal', 46]],
+    },
+    {
+      id: 'tropical', names: ['INÍCIO DO VERÃO TROPICAL', 'MEIO DO VERÃO TROPICAL', 'PLENO VERÃO TROPICAL'],
+      ramps: { leaf: '04200e 0c4a1e 1c8a34 6cc83c e4f078', moss: '04180a 0c4418 2a8424 b0d848', pool: '064050 0a7480 1cb0ac a0f0d8 1cb0ac 0a7480' },
+      tint: { sky: [0.95, 1.06, 1.08], water: [0.85, 1.14, 1.1], land: [1.02, 1.03, 0.94] }, flow: 1.25, ambient: '#a8f0c0',
+      light: [[0, 0, 1, 0, 0], [0, 0, 0.42, 0, 0.58], [0, 0, 0.4, 0.6, 0]],
+      weather: [['petal', 5], ['rain', 130], ['petal', 9]],
+    },
+    {
+      id: 'fire', names: ['INÍCIO DO CALOR', 'MEIO DO CALOR', 'PLENO CALOR'],
+      ramps: { moss: '100806 341c0e 6c4018 b88838' },
+      glow: { leaf: '4a0a04 a82408 f06010 ffb030 fff0b0', fall: '6a1404 c03408 f07818 ffd868 f07818 c03408 7c1c04 d85010', pool: '5a1004 9c2806 e06010 ffc048 e06010 9c2806', mist: '5c1c0c 98381a d07030 98381a' },
+      tint: { sky: [1.1, 0.84, 0.72], water: [1.05, 0.8, 0.72], land: [1.14, 0.86, 0.76] }, flow: 0.32, ambient: '#ff8040',
+      light: [[0, 0, 0.3, 0.7, 0], [0, 0, 0, 1, 0], [0.38, 0, 0, 0.62, 0]],
+      weather: [['ember', 16], ['ember', 30], ['ember', 50]],
+    },
+    {
+      id: 'autumn', names: ['INÍCIO DO OUTONO', 'MEIO DO OUTONO', 'PLENO OUTONO'],
+      ramps: { sky: '20283c 564e58 b08850 f4c878', cloud: '2c2430 6c5450 c89868 ffe8b8', leaf: '3c0e0a 8c2810 d8641c f8ac38 ffe690', moss: '140c06 443014 8c6424 dca848' },
+      tint: { sky: [1.05, 0.97, 0.9], water: [1.02, 0.98, 0.94], land: [1.06, 0.98, 0.9] }, flow: 0.8, ambient: '#ffb868',
+      light: [[0, 0.2, 0.1, 0.25, 0.45], [0, 0.35, 0.2, 0.45, 0], [0.55, 0.25, 0, 0.2, 0]],
+      weather: [['rain', 80], ['leaf', 24], ['leaf', 40]],
+    },
+    {
+      id: 'ice', names: ['INÍCIO DO GELO', 'MEIO DO GELO', 'PLENO GELO'],
+      ramps: { leaf: '34507c 6c90c0 a8cce8 e0f2fc ffffff', moss: '0a1e2c 24485c 5c8898 c0e0e8', fall: '3c70a0 7cb0d4 b4dcf0 e8faff b4dcf0 7cb0d4 5490bc 9cc8e4', pool: '34648c 5c94b8 94c4dc d8f4fc 94c4dc 5c94b8', wet: '2c4c70 4c7ca4 8cbcd8 d4f0fc 8cbcd8 4c7ca4' },
+      tint: { sky: [0.88, 1, 1.12], water: [0.9, 1.04, 1.12], land: [0.84, 0.98, 1.2] }, flow: 0.4, ambient: '#a8dcff',
+      light: [[0, 0.5, 0.5, 0, 0], [1, 0, 0, 0, 0], [0.45, 0, 0.1, 0, 0.45]],
+      weather: [['snow', 34], ['snow', 60], ['snow', 170]],
+    },
+  ];
+  const STAGES = 3;
+  const YEAR = SEASONS.length * STAGES;
+  const at = (L) => { const i = (((L - 1) % YEAR) + YEAR) % YEAR; return { s: SEASONS[Math.floor(i / STAGES)], stage: i % STAGES }; };
+  const seasonName = (L) => { const { s, stage } = at(L); return s.names[stage]; };
+
+  // --- o que cada estação acrescenta à cena
+  const isIn = inSlots;
+  /** Ramo ou tronco: linha grossa que afina, com a luz do lado do mar. */
+  function bough(put2, x0, y0, x1, y1, w0, w1, s = ROCK) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)) * 2;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n;
+      const w = w0 + (w1 - w0) * k;
+      const x = x0 + (x1 - x0) * k;
+      const y = y0 + (y1 - y0) * k;
+      for (let j = -w; j <= w; j += 0.5) put2(Math.round(x + j), Math.round(y), s, 0.22 + (j / (w + 0.4)) * 0.2 + (noise(x / 2, y / 4, 200) - 0.5) * 0.2);
+    }
+  }
+  /** Copa: nuvem de folhas aos cachos. full = quanto está cheia (0..1). */
+  function crown(put2, cx, cy, rx, ry, full, seed) {
+    for (let y = Math.floor(cy - ry - 3); y <= cy + ry + 3; y++) {
+      for (let x = Math.floor(cx - rx - 3); x <= cx + rx + 3; x++) {
+        const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+        const f = facet(x, y * 1.2, 5.5, seed);
+        const c = f.crack; const ny = f.ny; const nx = f.nx;
+        if (d + (fbm(x / 4, y / 4, seed + 7) - 0.5) * 0.7 > 1) continue;
+        if (hash(x, y, seed + 8) > full * 1.25 - d * 0.25 || fbm(x / 5, y / 5, seed + 9) > 0.25 + full * 0.62) continue;
+        put2(x, y, LEAF, 0.5 - ny * 0.3 + nx * 0.12 - ((y - cy) / ry) * 0.2 - (c < 0.1 ? 0.2 : 0));
+      }
+    }
+  }
+  /** Árvore da margem: é sempre a mesma, só muda o que tem em cima. */
+  function tree(put2, x, y, k, full, seed) {
+    bough(put2, x, y, x + 2 * k, y - 17 * k, 2.3 * k, 1.5 * k);
+    bough(put2, x + 2 * k, y - 16 * k, x - 9 * k, y - 31 * k, 1.3 * k, 0.4);
+    bough(put2, x + 2 * k, y - 16 * k, x + 10 * k, y - 32 * k, 1.3 * k, 0.4);
+    bough(put2, x + 1.5 * k, y - 18 * k, x + 1 * k, y - 38 * k, 1.1 * k, 0.4);
+    bough(put2, x - 4 * k, y - 24 * k, x - 14 * k, y - 27 * k, 0.8 * k, 0.3);
+    bough(put2, x + 6 * k, y - 24 * k, x + 15 * k, y - 27 * k, 0.8 * k, 0.3);
+    if (!full) return;
+    crown(put2, x + 1 * k, y - 36 * k, 11 * k, 8 * k, full, seed);
+    crown(put2, x - 9 * k, y - 29 * k, 9 * k, 6.5 * k, full, seed + 1);
+    crown(put2, x + 10 * k, y - 29 * k, 9 * k, 6.5 * k, full, seed + 2);
+  }
+  function palm(put2, x, y, h, lean, r) {
+    let tx = x; let ty = y;
+    for (let i = 0; i <= h; i++) {
+      const k = i / h;
+      tx = x + lean * k * k; ty = y - i;
+      const w = 1.7 - k * 0.8 + (i % 4 === 0 ? 0.5 : 0);
+      for (let j = Math.round(-w); j <= w; j++) put2(Math.round(tx + j), Math.round(ty), ROCK, 0.36 + j * 0.13 - (i % 4 === 0 ? 0.14 : 0));
+    }
+    for (let i = 0; i < 9; i++) { // folhas em arco
+      const a = Math.PI * (0.02 + (i / 8) * 0.96);
+      for (let j = 0; j < r; j++) {
+        const k = j / r;
+        const fx = tx + Math.cos(a) * j * 1.15; const fy = ty - Math.sin(a) * j * 0.85 + k * k * r * 0.75;
+        put2(Math.round(fx), Math.round(fy), LEAF, 0.5 + Math.sin(a) * 0.2);
+        const n = Math.round(3.6 * Math.sin(Math.PI * Math.min(1, k + 0.12)));
+        for (let q = 1; q <= n; q++) if ((j + q) & 1 || q === 1) put2(Math.round(fx + Math.cos(a) * -q * 0.4), Math.round(fy + q), LEAF, 0.42 - q * 0.08);
+      }
+    }
+    put2(Math.round(tx) - 1, Math.round(ty) + 1, ROCK, 0.5); put2(Math.round(tx) + 1, Math.round(ty) + 2, ROCK, 0.6);
+  }
+
+  /** A cena de um nível: a pintura de base mais o que a estação lhe põe. */
+  function dress(level) {
+    const { s, stage } = at(level);
+    const out = base.slice();
+    const get = (x, y) => (x >= X0 && x < X0 + TW && y >= 0 && y < TH ? out[y * TW + x - X0] : 0);
+    const set = (x, y, sl, v) => { if (x >= X0 && x < X0 + TW && y >= 0 && y < TH) out[y * TW + x - X0] = tone(sl, v, x, y); };
+    const air = (x, y) => { const i = base[y * TW + x - X0]; return isIn(i, SKY) || isIn(i, CLOUD) || isIn(i, HALO) || isIn(i, HALO2) || isIn(i, SUN) || isIn(i, MOON) || isIn(i, SEA) || isIn(i, GLIT) || isIn(i, HEAD); };
+    // só se planta ao ar livre: as estalactites e a coluna ficam à frente
+    const far = (x, y, sl, v) => { if (x > 40 && x < 280 && y >= 0 && y < FLOOR && (air(x, y) || y > 122)) set(x, y, sl, v); };
+    const surf = (x) => { for (let y = 116; y < 156; y++) if (!air(x, y)) return y; return 156; }; // onde começa a margem
+    const edge = (x) => { for (let y = 8; y < 90; y++) if (air(x, y)) return y; return 0; }; // teto da abertura
+    const strand = (x, len, dens, sl, seed) => {
+      const y0 = edge(x);
+      if (!y0) return;
+      for (let j = -2; j < len; j++) {
+        const xx = x + Math.round(Math.sin(j * 0.2 + seed) * 1.2);
+        const w = Math.round((1 - j / len) * 1.6);
+        for (let q = -w; q <= w; q++) if (hash(xx + q, j, seed) < dens) set(xx + q, y0 + j, sl, 0.75 - (j / len) * 0.35 - Math.abs(q) * 0.08);
+      }
+    };
+    const lawn = (dens, v0, v1, seed) => { // salpicos na margem e no rebordo do chão
+      for (let i = 0; i < 1500; i++) {
+        const x = Math.floor(66 + hash(i, 1, seed) * 214);
+        const y = Math.floor(124 + hash(i, 2, seed) * 36);
+        if (hash(i, 3, seed) < dens && isIn(get(x, y), MOSS)) { set(x, y, LEAF, v0 + hash(i, 4, seed) * (v1 - v0)); if (i & 1) set(x + 1, y, LEAF, v0 + 0.1); }
+      }
+      for (let x = X0; x < X0 + TW; x++) if (hash(x, 5, seed) < dens * 1.1) set(x, FLOOR - (hash(x, 6, seed) < 0.3 ? 1 : 0), LEAF, v0 + hash(x, 7, seed) * (v1 - v0));
+    };
+
+    if (s.id === 'spring') {
+      const f = [0.42, 0.72, 1][stage];
+      tree(far, 86, surf(86) + 2, 1, f, 210);
+      tree(far, 254, surf(254) + 2, 0.72, f, 220);
+      for (let i = 0; i < 5 + stage * 5; i++) strand(Math.round(118 + ((i * 47) % 150)), 6 + stage * 3 + hash(i, 1, 230) * 9, 0.62, LEAF, i);
+      lawn(0.1 + stage * 0.12, 0.5, 1, 231);
+    } else if (s.id === 'tropical') {
+      tree(far, 254, surf(254) + 2, 0.72, 0.9, 220);
+      palm(far, 88, surf(88) + 2, 44 + stage * 2, -7, 17 + stage);
+      if (stage > 0) palm(far, 98, surf(98) + 2, 27 + stage * 3, 9, 13);
+      if (stage > 1) palm(far, 270, surf(270) + 2, 34, -5, 12);
+      for (let i = 0; i < 4 + stage * 4; i++) strand(Math.round(74 + ((i * 53) % 190)), 9 + stage * 4 + hash(i, 1, 240) * 14, 0.5, LEAF, i);
+      for (let i = 0; i < 5 + stage * 3; i++) { // folhas largas
+        const x = Math.round(118 + ((i * 41) % 150)); const y = 146 + (i * 7) % 11;
+        for (let b = -2; b <= 2; b++) for (let j = 0; j < 8; j++) { const px = Math.round(x + b * j * 0.62); const py = Math.round(y - j * (1 - Math.abs(b) * 0.24) + (j * j) * 0.055 * Math.abs(b)); for (let q = 0; q < (j > 1 && j < 6 ? 2 : 1); q++) set(px, py + q, LEAF, 0.32 + j * 0.05 - q * 0.14); }
+      }
+      lawn(0.05, 0.6, 1, 241);
+    } else if (s.id === 'fire') {
+      tree(far, 86, surf(86) + 2, 1, 0, 210); // seca
+      tree(far, 254, surf(254) + 2, 0.72, 0, 220);
+      const hot = 0.61 - stage * 0.065;
+      for (let y = 6; y < 186; y++) { // brasa nas rachas da rocha
+        for (let x = X0; x < X0 + TW; x++) {
+          if (!isIn(get(x, y), ROCK) && !(y > 122 && isIn(get(x, y), MOSS))) continue;
+          if (y > 118 && y < FLOOR && (x < 38 || x > 282)) continue; // as bocas dos túneis ficam escuras
+          const n = fbm(x / 26, y / 22, 250);
+          if (n < hot) continue;
+          const c = y >= FLOOR ? facet(x * 0.75, y * 2.2, 11, 141).crack : y > 126 && x > 60 && x < 282 ? facet(x, y * 1.35, 11, 54).crack : facet(x, y * 0.62, 15, 20).crack;
+          const w = (y < 124 ? 0.03 : 0.05) + stage * 0.006;
+          if (c < w) set(x, y, LEAF, 0.24 + Math.min(0.3, (n - hot) * 2) + (w - c) * 4);
+          else if (c < w * 2.4) set(x, y, LEAF, 0.06 + (n - hot) * 0.6);
+        }
+      }
+      for (let i = 0; i < 3 + stage * 2; i++) { // lava a escorrer do gigante
+        let x = 184 + i * 9; let y = 40; while (y < 70 && !isIn(get(x, y), HEAD)) y++;
+        const len = 14 + stage * 9 + hash(i, 1, 251) * 14;
+        for (let j = 0; j < len; j++) { if (hash(i, j, 252) < 0.45) x += hash(i, j, 253) < 0.6 ? -1 : 1; if (isIn(get(x, y + j), HEAD) && !(x < 182 && y + j > 62)) set(x, y + j, LEAF, 0.85 - (j / len) * 0.55); }
+      }
+      for (let y = 68; y <= 72; y++) for (let x = 166; x < 178; x++) if (Math.hypot((x - 171) / 4, (y - 70) / 1.7) < 1) set(x, y, LEAF, 0.95 - Math.abs(x - 171) * 0.12); // o olho acende-se
+    } else if (s.id === 'autumn') {
+      const f = [1, 0.74, 0.4][stage];
+      tree(far, 86, surf(86) + 2, 1, f, 210);
+      tree(far, 254, surf(254) + 2, 0.72, f, 220);
+      for (let i = 0; i < 10 - stage * 2; i++) strand(Math.round(118 + ((i * 47) % 150)), 7 + hash(i, 1, 260) * 10, 0.42, LEAF, i);
+      lawn(0.16 + stage * 0.2, 0.25, 0.85, 261); // tapete de folhas
+    } else {
+      tree(far, 86, surf(86) + 2, 1, 0, 210);
+      tree(far, 254, surf(254) + 2, 0.72, 0, 220);
+      const deep = 1 + stage * 1.4;
+      for (let x = 40; x < 280; x++) { // neve no gigante e em cima de tudo o que está ao ar livre
+        let y = 30; while (y < 100 && !isIn(get(x, y), HEAD)) y++;
+        const n = 2 + stage * 5 + fbm(x / 6, 1, 270) * 8;
+        if (y < 100 && x > 172) for (let j = 0; j < n; j++) if (isIn(get(x, y + j), HEAD) && j / n < 0.55 + bay(x, y + j) * 0.5) set(x, y + j, LEAF, 0.72 - (j / n) * 0.4);
+      }
+      for (let y = 40; y < FLOOR; y++) {
+        for (let x = 41; x < 282; x++) {
+          if (air(x, y) || isIn(get(x, y), POOL) || isIn(get(x, y), FALL)) continue;
+          let up = 9;
+          for (let j = 1; j < 6; j++) if (air(x, y - j)) { up = j; break; }
+          if (y > 116 && up <= deep + noise(x / 4, 2, 271) * 2) set(x, y, LEAF, 0.86 - up * 0.07);
+          else if (y > 122 && isIn(get(x, y), MOSS) && get(x, y) - MOSS.at > 5 - stage && fbm(x / 7, y / 5, 272) > 0.62 - stage * 0.12) set(x, y, LEAF, 0.45 + (get(x, y) - MOSS.at) * 0.05);
+        }
+      }
+      for (const [a, b] of [[66, 108], [240, 270]]) { // ramos com neve em cima
+        for (let x = a; x < b; x++) for (let y = 86; y < 124; y++) if (isIn(get(x, y), ROCK) && !isIn(get(x, y - 1), ROCK) && air(x, y)) for (let j = 1; j <= 1 + (stage > 0 ? 1 : 0); j++) set(x, y - j, LEAF, 0.95 - j * 0.12);
+      }
+      for (let x = X0; x < X0 + TW; x++) { const n = Math.round(stage * 0.8 + noise(x / 5, 3, 273) * 1.8); for (let j = -(stage > 1 ? 1 : 0); j < n; j++) set(x, FLOOR + j, LEAF, 0.95 - j * 0.1); }
+      for (let i = 0; i < 16 + stage * 12; i++) { // pingentes de gelo
+        const x = Math.round(64 + hash(i, 1, 274) * 200); const y0 = edge(x);
+        const len = 3 + hash(i, 2, 274) ** 2 * (8 + stage * 7);
+        if (y0) for (let j = -1; j < len; j++) { set(x, y0 + j, LEAF, 0.7 + (j / len) * 0.25); if (j < len * 0.45) set(x + 1, y0 + j, LEAF, 0.35); }
+      }
+      for (let y = HORIZON + 3; y < 128; y++) for (let x = 60; x < 280; x++) { // placas de gelo no mar
+        const i = get(x, y);
+        if ((isIn(i, SEA) || isIn(i, GLIT)) && fbm(x / (5 + (y - HORIZON) * 0.7), y / 2.2, 275) > 0.68 - stage * 0.07) set(x, y, LEAF, 0.42 + noise(x / 3, y, 276) * 0.35);
+      }
+    }
+    return out;
+  }
+
   // ==================================================================== a paleta de agora
+  // Cada nível tem a sua paleta de repouso; ao mudar de nível passa-se de uma para a outra em ~2,5 s, enquanto a
+  // pintura nova aparece em pontilhado por cima da antiga.
+  const DAYLIGHT = [[0.36, 0.48, 0.74], [0.8, 0.66, 0.8], [1, 1, 1], [0.98, 0.7, 0.54], [0.46, 0.55, 0.55]];
+  const GROUPS = { sky: [SKY, CLOUD, HEAD], water: [SEA, GLIT, FALL, POOL, MIST, WET], land: [ROCK, FAR, EARTH] };
   const lut = new Uint32Array(256);
   const now = new Float32Array(256 * 3);
   const rot = new Float32Array(16 * 3);
-  let hour = 0; // 0..5, anda sempre para a frente até à hora pedida
+  const mk0 = () => ({ pal: new Float32Array(256 * 3), light: [0, 0, 0, 0, 0], flow: 1, tint: [0, 0, 0] });
+  let from = mk0();
+  let to = null;
+  let level = 0;
+  let fade = 1; // 0..1
+  let scene = null; // índices que estão no ecrã
+  let next = null; // a pintura do nível novo, enquanto se mistura
+  let weather0 = ['petal', 0];
   let flash = 0; // relâmpago
   let nextFlash = 200;
   let weights = [1, 0, 0, 0, 0];
+  let flow = 1;
+  const phase = CYCLES.map(() => 0);
 
-  function setHour(to, instant) {
-    if (instant) { hour = to; return; }
-    const d = (((to - hour) % 5) + 5) % 5;
-    if (d < 0.004 || d > 4.99) hour = to;
-    else hour = (hour + Math.min(d, 0.007)) % 5; // ~2,4 s por hora do dia
+  function rest(L) {
+    const { s, stage } = at(L);
+    const st = mk0();
+    st.light = s.light[stage];
+    st.flow = s.flow * (s.id === 'ice' ? [1, 0.45, 0.12][stage] : 1); // no pleno gelo a cascata quase para
+    st.tint = rgb(s.ambient.slice(1));
+    KEYS.forEach((pal, t) => { if (st.light[t]) for (let i = 0; i < pal.length; i++) st.pal[i] += pal[i] * st.light[t]; });
+    const strength = 0.7 + stage * 0.15; // a estação vai-se instalando
+    for (const g in GROUPS) for (const sl of GROUPS[g]) for (let i = 0; i < sl.n; i++) for (let c = 0; c < 3; c++) st.pal[(sl.at + i) * 3 + c] *= 1 + (s.tint[g][c] - 1) * strength;
+    const day = [0, 1, 2].map((c) => DAYLIGHT.reduce((a, d, t) => a + d[c] * st.light[t], 0));
+    const own = (ramps, lit) => {
+      for (const name in ramps || {}) {
+        const sl = SLOTS[name];
+        const cs = ramps[name].split(' ').map(rgb);
+        const cyc = CYCLES.some((q) => q.at === sl.at);
+        if (cyc) cs.push(cs[0]);
+        for (let i = 0; i < sl.n; i++) {
+          const p = (i / (cyc ? sl.n : sl.n - 1)) * (cs.length - 1);
+          const k = Math.min(cs.length - 2, Math.floor(p));
+          for (let c = 0; c < 3; c++) st.pal[(sl.at + i) * 3 + c] = (cs[k][c] + (cs[k + 1][c] - cs[k][c]) * (p - k)) * (lit ? 1 : day[c]);
+        }
+      }
+    };
+    own(s.ramps, false);
+    own(s.glow, true);
+    return st;
   }
+  /** Muda para a cena do nível L (o ano repete-se de 15 em 15). */
+  function setLevel(L, instant) {
+    if (L === level && !instant) return;
+    build();
+    if (L !== level) next = dress(L);
+    level = L;
+    const k = smooth(0, 1, fade);
+    if (to) { // parte-se de onde se estiver
+      const mid = mk0();
+      for (let i = 0; i < mid.pal.length; i++) mid.pal[i] = from.pal[i] + (to.pal[i] - from.pal[i]) * k;
+      mid.light = from.light.map((v, i) => v + (to.light[i] - v) * k);
+      mid.tint = from.tint.map((v, i) => v + (to.tint[i] - v) * k);
+      mid.flow = flow;
+      from = mid;
+    }
+    to = rest(L);
+    fade = 0;
+    weather0 = at(L).s.weather[at(L).stage];
+    if (instant || !scene) { from = to; fade = 1; scene = next ? next : scene; next = null; }
+  }
+  function advance(n) {
+    if (fade < 1) {
+      fade = Math.min(1, fade + n / 150);
+      if (next) { // aparece ponto a ponto, na ordem do pontilhado
+        const k = fade * 1.3;
+        for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const q = y * TW + x; if (scene[q] !== next[q] && bay(x, y) * 0.8 + ((x * 7 + y * 13) % 23) / 115 < k) scene[q] = next[q]; }
+        if (fade >= 1) { scene = next; next = null; }
+      }
+    }
+    const k = smooth(0, 1, fade);
+    flow = from.flow + (to.flow - from.flow) * k;
+    CYCLES.forEach((c, i) => { phase[i] = (phase[i] + (n / 60) * c.speed * (c.at === FALL.at || c.at === POOL.at ? flow : 1)) % c.n; });
+  }
+  const ambient = () => { const k = smooth(0, 1, fade); return `rgb(${from.tint.map((v, i) => Math.round(v + (to.tint[i] - v) * k)).join()})`; };
+
   const glowRgb = [[150, 180, 220], [255, 190, 130], [200, 220, 200], [255, 170, 70], [0, 0, 0]];
   function palette(tick) {
-    const a = Math.floor(hour) % 5;
-    const b = (a + 1) % 5;
-    const k = smooth(0, 1, hour - Math.floor(hour));
-    weights = [0, 0, 0, 0, 0];
-    weights[a] = 1 - k;
-    weights[b] += k;
-    for (let i = 0; i < now.length; i++) now[i] = KEYS[a][i] + (KEYS[b][i] - KEYS[a][i]) * k;
+    const k = smooth(0, 1, fade);
+    weights = from.light.map((v, i) => v + (to.light[i] - v) * k);
+    for (let i = 0; i < now.length; i++) now[i] = from.pal[i] + (to.pal[i] - from.pal[i]) * k;
 
     // lua, sol e clarão: tons do céu, puxados para a luz conforme a hora
     const sky = (lev, c) => now[(SKY.at + lev) * 3 + c];
-    const moonOn = weights[0];
-    const sunOn = weights[1] * 0.85 + weights[3];
+    const moonOn = clamp(weights[0] * 1.25 - weights[4] * 0.8, 0, 1);
+    const sunOn = clamp(weights[1] * 0.85 + weights[3] - weights[4] * 0.6, 0, 1);
     // os tons escuros do clarão ficam em cima, à volta da lua; os claros em baixo, à volta do sol
     const haloOn = (lev) => { const low = smooth(4, 10, lev); return (weights[0] * 0.26 + weights[2] * 0.2) * (1 - low * 0.6) + (weights[1] * 0.32 + weights[3] * 0.46) * low; };
     for (let c = 0; c < 3; c++) {
       let gl = 0;
-      for (let t = 0; t < 5; t++) gl += glowRgb[t][c] * weights[t];
+      for (let t = 0; t < 4; t++) gl += glowRgb[t][c] * weights[t];
+      gl /= Math.max(0.2, 1 - weights[4]);
       const lit = (lev, q) => sky(lev, q) + (gl - sky(lev, q)) * haloOn(lev);
       DISC.moon.forEach((lev, i) => {
         now[(MOON.at + i * 2) * 3 + c] = lit(lev, c) + ([248, 250, 236][c] - lit(lev, c)) * moonOn;
@@ -571,20 +858,20 @@ window.GRUTA_LIVING = (() => {
     }
 
     // relâmpago: clareia o céu, o mar e as arestas da rocha (devagar, sem estroboscópio)
-    if (weights[4] > 0.8) {
+    if (weights[4] > 0.4 && weather0[0] === 'rain') {
       if (--nextFlash <= 0) { flash = 1; nextFlash = 420 + Math.random() * 500; }
     }
     flash = Math.max(0, flash - 0.022);
     if (flash > 0) {
-      const f = flash * flash * 0.5 * weights[4];
+      const f = flash * flash * 0.4;
       const lift = (s, m) => { for (let i = 0; i < s.n; i++) for (let c = 0; c < 3; c++) { const q = (s.at + i) * 3 + c; now[q] += ([190, 214, 220][c] - now[q]) * f * m * (0.3 + (0.7 * i) / s.n); } };
       for (const s of [SKY, HALO, HALO2, CLOUD, SEA, GLIT, MOON, SUN]) lift(s, 1);
       for (const s of [ROCK, FAR, HEAD]) lift(s, 0.6);
     }
 
     // rodar os grupos, com mistura entre cores vizinhas para não andar aos saltos
-    for (const { at: s, n, speed } of CYCLES) {
-      const off = ((tick / 60) * speed) % n;
+    CYCLES.forEach(({ at: s, n }, id) => {
+      const off = phase[id];
       const o = Math.floor(off);
       const f = off - o;
       for (let i = 0; i < n * 3; i++) rot[i] = now[s * 3 + i];
@@ -593,13 +880,63 @@ window.GRUTA_LIVING = (() => {
         const q = ((i - o - 1 + 2 * n) % n) * 3;
         for (let c = 0; c < 3; c++) now[(s + i) * 3 + c] = rot[p + c] + (rot[q + c] - rot[p + c]) * f;
       }
+    });
+    // os cristais respiram: a rocha à volta acompanha. No calor, a brasa também
+    const breathe = (s, m) => { for (let i = s.at * 3; i < (s.at + s.n) * 3; i++) now[i] *= m; };
+    breathe(CLIT, 0.86 + 0.16 * Math.sin(tick * 0.035));
+    breathe(VLIT, 0.86 + 0.16 * Math.sin(tick * 0.035 + 2.2));
+    if (at(level).s.id === 'fire') breathe(LEAF, 0.86 + 0.14 * Math.sin(tick * 0.05));
+    for (let i = 0; i < 256; i++) lut[i] = 0xff000000 | (Math.min(255, now[i * 3 + 2]) << 16) | (Math.min(255, now[i * 3 + 1]) << 8) | Math.min(255, now[i * 3]);
+  }
+
+  /** O tempo que faz: chuva, neve, pétalas, folhas ou brasas. Um terço cai cá dentro, o resto só se vê lá fora. */
+  const FALLS = { rain: [3.2, -0.55, 0], snow: [0.34, -0.12, 5], petal: [0.3, -0.2, 8], leaf: [0.42, -0.22, 11], ember: [-0.36, 0.08, 6] };
+  function weather(tick, wide) {
+    const [kind, count] = weather0;
+    const [vy, vx, sway] = FALLS[kind];
+    const n = Math.round(count * smooth(0.3, 1, fade));
+    const H = 168;
+    const x0 = wide ? X0 : -4;
+    const span = wide ? TW : VW + 8;
+    for (let i = 0; i < n; i++) {
+      const v = 0.75 + hash(i, 1, 300) * 0.6;
+      const trip = tick * vy * v + hash(i, 2, 300) * H * 7;
+      const lap = Math.floor(trip / H);
+      const y = Math.floor(trip - lap * H);
+      let x = hash(i, lap, 301) * span + y * vx + Math.sin(tick * 0.03 * v + i) * sway * 0.5;
+      x = Math.floor(((x % span) + span) % span) + x0;
+      const inside = kind !== 'rain' && i % 3 === 0;
+      const paint = (a, b, c) => {
+        if (a < X0 || a >= X0 + TW || b < 0 || b >= FLOOR) return;
+        const q = b * TW + a - X0;
+        if (inside || open[q]) px[q] = lut[c];
+      };
+      if (kind === 'rain') { const len = 3 + (i % 3); for (let j = 0; j < len; j++) paint(x - (j > 2 ? 1 : 0), y + j, CLOUD.at + 5 + (i % 3)); continue; }
+      const c = LEAF.at + (kind === 'snow' ? 6 + (i % 4) : kind === 'ember' ? 3 + (i % 3) + ((tick >> 3) + i) % 2 : 4 + (i % 4));
+      paint(x, y, c);
+      if (kind === 'snow' ? i % 5 === 0 : kind !== 'ember') { if (((tick >> 4) + i) & 1) paint(x + 1, y, c - 1); else paint(x, y + 1, c - 1); }
     }
-    // os cristais respiram: a rocha à volta acompanha
-    for (const [s, ph] of [[CLIT, 0], [VLIT, 2.2]]) {
-      const m = 0.86 + 0.16 * Math.sin(tick * 0.035 + ph);
-      for (let i = s.at * 3; i < (s.at + s.n) * 3; i++) now[i] *= m;
+  }
+  /** Aurora: cortinas de luz nas noites de gelo. */
+  function aurora(tick) {
+    if (at(level).s.id !== 'ice' || weights[0] < 0.6) return;
+    const on = (weights[0] - 0.6) * 2 * smooth(0.4, 1, fade);
+    for (let x = 60; x < 276; x++) {
+      const y0 = 42 + Math.sin(x * 0.035 + tick * 0.006) * 11 + Math.sin(x * 0.09 - tick * 0.009) * 4;
+      const a = on * (0.55 + 0.45 * Math.sin(x * 0.42 + Math.sin(x * 0.05 + tick * 0.01) * 5));
+      for (let j = 0; j < 30; j++) {
+        const y = Math.round(y0) - j;
+        if (y < 0) break;
+        const q = y * TW + x - X0;
+        const i = scene[q];
+        if (!(isIn(i, SKY) || isIn(i, HALO) || isIn(i, HALO2) || isIn(i, CLOUD))) continue;
+        const k = Math.round(a * (1 - j / 34) * (j < 3 ? 0.5 : 1) * 5 + bay(x, y) - 0.5) / 5 * 0.85;
+        if (k <= 0) continue;
+        const u = px[q];
+        const m = (sh, v) => Math.round(((u >> sh) & 255) + (v - ((u >> sh) & 255)) * k) << sh;
+        px[q] = 0xff000000 | m(16, 150 + j * 3) | m(8, 240 - j * 5) | m(0, 60 + j * 4);
+      }
     }
-    for (let i = 0; i < 256; i++) lut[i] = 0xff000000 | (now[i * 3 + 2] << 16) | (now[i * 3 + 1] << 8) | now[i * 3];
   }
 
   // ==================================================================== desenhar
@@ -615,23 +952,25 @@ window.GRUTA_LIVING = (() => {
     cg = cv.getContext('2d');
     img = cg.createImageData(TW, TH);
     px = new Uint32Array(img.data.buffer);
+    if (!to) setLevel(1, true); // o ecrã pode pintar-se antes do primeiro passo do jogo
   }
   let lastTick = -1;
   /** Põe a paleta de agora na tela. wide = também o que só se vê com a câmara afastada. */
   function refresh(tick, wide) {
     if (!cv) setup();
     if (tick === lastTick) return;
+    advance(clamp(tick - lastTick, 1, 6));
     lastTick = tick;
     palette(tick);
     const x0 = wide ? 0 : -X0 - 4; // 4 a mais, para o tremor do ecrã
     const x1 = wide ? TW : -X0 + VW + 4;
     const y1 = wide ? TH : VH + 4;
-    for (let y = 0; y < y1; y++) for (let i = y * TW + x0, e = y * TW + x1; i < e; i++) px[i] = lut[base[i]];
+    for (let y = 0; y < y1; y++) for (let i = y * TW + x0, e = y * TW + x1; i < e; i++) px[i] = lut[scene[i]];
     const night = weights[0] + weights[1] * 0.35;
     if (night > 0.02) {
       for (const [x, y, ph] of stars) {
         const q = y * TW + x - X0;
-        const i = base[q];
+        const i = scene[q];
         if (!open[q] || !(inSlots(i, SKY) || inSlots(i, HALO) || inSlots(i, HALO2))) continue; // tapada por uma nuvem
         const k = night * (0.45 + 0.4 * Math.sin(tick * 0.045 + ph));
         const u = lut[i];
@@ -639,19 +978,8 @@ window.GRUTA_LIVING = (() => {
         px[q] = 0xff000000 | m(16, 255) | m(8, 236) | m(0, 224);
       }
     }
-    if (weights[4] > 0.05) { // chuva lá fora
-      const n = Math.round(weights[4] * 130);
-      for (let i = 0; i < n; i++) {
-        const len = 3 + (i % 3);
-        const cyc = Math.floor((tick * (3 + (i % 3) * 0.6) + hash(i, 1, 170) * 400) / 150);
-        const y = Math.floor((tick * (3 + (i % 3) * 0.6) + hash(i, 1, 170) * 400) % 150);
-        const x = Math.floor(50 + hash(i, cyc, 171) * 226 - y * 0.18);
-        for (let j = 0; j < len; j++) {
-          const q = (y + j) * TW + x - X0 - (j > 2 ? 1 : 0);
-          if (y + j < VH && open[q]) px[q] = lut[CLOUD.at + 5 + (i % 3)];
-        }
-      }
-    }
+    aurora(tick);
+    weather(tick, wide);
     TIPS.forEach(([x, y], i) => { // pingos das estalactites
       const T = 260 + i * 37;
       const t = (tick + i * 83) % T;
@@ -707,103 +1035,17 @@ window.GRUTA_LIVING = (() => {
       ctx.drawImage(actors.canvas, 0, FLOOR - 2 - i * 2, TW, 1, X0 * 4 + ((i & 1) ? 4 : 0), (FLOOR + 2 + i) * 4, TW * 4, 4);
     }
     ctx.globalAlpha = 1;
+    // a luz da estação toca em toda a gente
+    actors.setTransform(1, 0, 0, 1, 0, 0);
+    actors.globalCompositeOperation = 'source-atop';
+    actors.globalAlpha = 0.08;
+    actors.fillStyle = ambient();
+    actors.fillRect(0, 0, TW, TH);
+    actors.globalAlpha = 1;
+    actors.globalCompositeOperation = 'source-over';
     ctx.drawImage(shape.canvas, X0 * 4, 0, TW * 4, TH * 4);
     ctx.drawImage(actors.canvas, X0 * 4, 0, TW * 4, TH * 4);
   }
 
-  /** Dá volume a um sprite chapado: luz de cima, sombra fria por baixo, em 5 tons com pontilhado. */
-  const shaded = new WeakMap();
-  function shade(s) {
-    let out = shaded.get(s);
-    if (out) return out;
-    const { w, h } = s;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d');
-    const src = s.c.getContext('2d').getImageData(0, 0, w, h);
-    const d = src.data;
-    const solid = (x, y) => (x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 0 ? 1 : 0);
-    const orig = new Uint8ClampedArray(d);
-    const reach = Math.max(2, Math.min(5, Math.round(Math.min(w, h) / 7)));
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const q = (y * w + x) * 4;
-        if (!orig[q + 3]) continue;
-        const lum = (orig[q] * 0.3 + orig[q + 1] * 0.59 + orig[q + 2] * 0.11) / 255;
-        if (lum < 0.1 || lum > 0.93) continue; // olhos, contornos e o clarão branco de quando levam um tiro
-        let nx = 0;
-        let ny = 0;
-        for (let i = 1; i <= reach; i++) { nx += solid(x - i, y) - solid(x + i, y); ny += solid(x, y - i) - solid(x, y + i); }
-        const l = clamp(-(ny * 0.8 + nx * 0.35) / reach, -1, 1); // vazio por cima = virado para a luz
-        const v = Math.round((l * 2 + (bay(x, y) - 0.5) * 0.9)) / 2; // -1..1 em degraus de meio
-        const [tr, tg, tb] = v > 0 ? [255, 250, 225] : [22, 12, 58];
-        const k = v > 0 ? v * 0.42 : -v * 0.5;
-        d[q] = orig[q] + (tr - orig[q]) * k;
-        d[q + 1] = orig[q + 1] + (tg - orig[q + 1]) * k;
-        d[q + 2] = orig[q + 2] + (tb - orig[q + 2]) * k;
-      }
-    }
-    g.putImageData(src, 0, 0);
-    out = { c, w, h };
-    shaded.set(s, out);
-    return out;
-  }
-
-  /** Rastejante com corpo: um cão de gruta com carne em cima do esqueleto do antigo. 4 passos por paleta. */
-  const HOUND_LEGS = [[-3, 2], [-1, 1], [2, -3], [1, -1]];
-  const hounds = new WeakMap();
-  function hound(pal, fr) {
-    let set = hounds.get(pal);
-    if (!set) {
-      set = HOUND_LEGS.map((legs, f) => {
-        const c = document.createElement('canvas');
-        c.width = 27;
-        c.height = 17;
-        const g = c.getContext('2d');
-        const P = (x, y, w = 1, h = 1) => g.fillRect(12 + x, 16 + y, w, h);
-        const bob = f & 1;
-        const limb = (hx, hy, o, far) => {
-          const foot = hx + o;
-          const knee = hx + Math.round(o / 2) + (far ? 1 : -1);
-          g.fillStyle = far ? pal.s : pal.b;
-          for (let y = hy; y <= -1; y++) {
-            const k = (y - hy) / (-1 - hy);
-            const x = Math.round(k < 0.5 ? hx + (knee - hx) * k * 2 : knee + (foot - knee) * (k - 0.5) * 2);
-            P(x, y, k < 0.4 ? 3 : 2);
-          }
-          P(foot, -1, 3);
-        };
-        limb(-5, -6, legs[1], true); limb(4, -6, -legs[1], true);
-        limb(-6, -6, legs[0], false); limb(3, -6, -legs[0], false);
-        g.fillStyle = pal.b;
-        for (let x = -7; x <= 6; x++) { // lombo: ancas e peito largos, barriga magra
-          const top = Math.round(-9 - Math.sin((x + 7) / 13 * Math.PI) * 1.2 + (x > 2 ? -1 : 0));
-          const bot = Math.round(-5 - Math.sin((x + 7) / 13 * Math.PI) * 1.4 + (x > 1 ? 1 : 0));
-          P(x, top, 1, bot - top);
-        }
-        P(-9, -10 - bob, 3, 2); P(-11, -11 - bob, 2, 1); // cauda
-        P(5, -12, 4, 5); P(8, -13, 4, 4); P(11, -12, 3, 2); // pescoço, crânio, focinho
-        P(7, -15, 2, 2); // orelha
-        g.fillStyle = pal.m;
-        P(10, -9 + (bob ? 0 : -1), 3, 1); // boca
-        g.fillStyle = '#fff7ed';
-        P(12, -10); P(10, -10);
-        g.fillStyle = pal.b;
-        P(9, -8 + (bob ? 0 : -1), 4, 1); // queixo
-        g.fillStyle = pal.s;
-        for (const x of [-6, -3, 0, 3]) { P(x, -12); P(x, -11, 2); } // espinhos
-        const s = shade({ c, w: c.width, h: c.height });
-        const e = s.c.getContext('2d');
-        e.fillStyle = pal.e;
-        e.fillRect(12 + 10, 16 - 12, 1, 1);
-        e.fillRect(12 + 9, 16 - 12, 1, 1);
-        return s;
-      });
-      hounds.set(pal, set);
-    }
-    return set[fr & 3];
-  }
-
-  return { TIMES, draw, thumb, begin, end, shade, hound, setHour, lights: LIGHTS.filter((l) => l.y < 180), used: () => used };
+  return { draw, thumb, begin, end, setLevel, seasonName, lights: LIGHTS.filter((l) => l.y < 180) };
 })();

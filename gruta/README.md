@@ -178,15 +178,27 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 
 ## Gruta Viva
 
-O cartão **GRUTA VIVA**, à direita dos Adamastores, abre a mesma gruta com outra pintura. Regras, chefes, controlos e recorde são os da
+O cartão **GRUTA VIVA**, à direita dos Adamastores, abre a mesma gruta com outra pintura. Regras, os três chefes, controlos e recorde são os da
 Gruta, que continua igual no botão JOGAR.
 
 - É uma homenagem às paisagens de 256 cores de **Mark Ferrari**, com uma cena original: uma gruta à beira-mar, e ao fundo o Adamastor, um cabo com cara de gigante.
 - A cena é pintada uma só vez, em índices de uma paleta de 256 cores. O que se mexe é a **paleta**: a cascata, o mar, o lago, os
   cristais, os cogumelos e os olhos nos túneis são cores a rodar. Só a chuva, os pingos e as estrelas são postos por cima.
-- A **luz muda com o nível**: noite, madrugada, manhã, pôr do sol e tempestade (nos níveis 5, 10, 15..., os do chefe). Depois recomeça.
-- Monstros e chefes ganham volume, contorno escuro e reflexo no chão molhado; o rastejante tem corpo.
-- Está tudo em `living.js`. As cores de cada hora estão no topo (`slots(...)`, uma lista por hora).
+- **O cenário muda a cada nível.** O ano dá a volta em 15 níveis: 5 estações de 3 níveis (início, meio e pleno), e depois recomeça.
+  O nome da estação aparece por baixo do número do nível.
+
+| Níveis | Estação | O que vai mudando |
+|---|---|---|
+| 1-3 | Primavera | A cerejeira floresce, glicínias no teto, pétalas; de madrugada a manhã |
+| 4-6 | Verão tropical | Palmeiras, folhas largas, água turquesa; aguaceiro no 5 |
+| 7-9 | Calor | A cascata passa a lava, a rocha abre em brasa, o olho do gigante acende-se |
+| 10-12 | Outono | A mesma árvore fica laranja e vai perdendo as folhas; chuva no 10 |
+| 13-15 | Gelo | Neve a acumular, pingentes, a cascata quase para; aurora no 14 e nevão no 15 |
+
+- Os **cinco Adamastores**, os monstros e os chefes estão pintados de raiz em `actors.js`: esqueletos com volume, 8 fotogramas a andar,
+  poses próprias para apontar, saltar e dash. Os tamanhos de acerto são os da Gruta. A vida extra dos monstros continua a ver-se na cor.
+- O cenário está em `living.js`. As cores de cada hora estão no topo (`slots(...)`), e as estações na tabela `SEASONS`; o que cada uma
+  planta na cena está em `dress`.
 
 ## Crossing mode
 
@@ -359,7 +371,8 @@ As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no 
 ```
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
-living.js     a pintura da Gruta Viva: a cena, a paleta animada e o volume dos monstros
+living.js     o cenário da Gruta Viva: a cena, a paleta animada e as estações
+actors.js     as figuras da Gruta Viva: heróis, armas, monstros e chefes
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 flush.js      o Autoclismo: campo, inimigos, armas e o Dom Folha Dupla
 flush-maps.js os andares do Autoclismo, em texto

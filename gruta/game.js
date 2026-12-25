@@ -17,8 +17,9 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.32'; // 0.<número do PR que trouxe esta versão>
-  const PAINT = window.GRUTA_LIVING; // a pintura da Gruta Viva (living.js)
+  const VERSION = '0.33'; // 0.<número do PR que trouxe esta versão>
+  const PAINT = window.GRUTA_LIVING; // o cenário da Gruta Viva (living.js)...
+  const CAST = window.GRUTA_ACTORS; // ...e as figuras (actors.js)
   const W = 1280;
   const H = 720;
   const PX = 4; // tamanho de um pixel da arte
@@ -677,7 +678,7 @@
       newBest: false,
     });
     enterMode(id);
-    if (id === 'living') PAINT.setHour(0, true);
+    if (id === 'living') PAINT.setLevel(1, true);
   }
   function toTitle() {
     G.scene = 'title';
@@ -774,10 +775,10 @@
   /** Gruta Viva: as mesmas regras, com o cenário de living.js. */
   MODES.living = { ...MODES.cave, id: 'living', name: 'Gruta Viva' };
   const living = () => (G.scene === 'title' ? MODE_BTNS[G.modeSel].id : mode.id) === 'living';
-  /** A luz muda com o nível: noite, madrugada, manhã, pôr do sol e tempestade (a do chefe). No menu vai passando. */
-  function stepHour() {
-    if (G.scene === 'title') PAINT.setHour(Math.floor(G.tick / 480) % 5);
-    else if (mode.id === 'living') PAINT.setHour((G.level - 1) % 5);
+  /** O cenário muda com o nível (5 estações de 3 níveis, sempre à volta). No menu vai passando. */
+  function stepSeason() {
+    if (G.scene === 'title') PAINT.setLevel(1 + Math.floor(G.tick / 400) % 15);
+    else if (mode.id === 'living') PAINT.setLevel(G.level);
   }
 
   // Dificuldade: sobe a cada nível limpo (mais monstros, mais tiros).
@@ -1899,7 +1900,8 @@
     if (b.state === 'dying' && (b.t >> 2) & 1) a *= 0.6;
     if (b.state === 'enter') a *= 0.5 + 0.5 * ((b.t >> 2) & 1);
     ctx.globalAlpha = a;
-    drawSpr((white ? LIGHTS_WHITE : LIGHTS_SPR)[fr], b.x, b.y, LIGHTS_SCALE);
+    if (painted) drawCast(CAST.mob('lights', Math.floor(b.walk * 3) & 7, white ? 'white' : null), b.x, b.y);
+    else drawSpr((white ? LIGHTS_WHITE : LIGHTS_SPR)[fr], b.x, b.y, LIGHTS_SCALE);
     ctx.globalAlpha = 1;
   }
 
@@ -3083,7 +3085,7 @@
   function step() {
     G.tick++;
     poll();
-    stepHour();
+    stepSeason();
     if (G.scene === 'title') updateTitle();
     else if (G.scene === 'play') updatePlay();
     else updateOver();
@@ -3126,10 +3128,24 @@
     return { c, w, h };
   }
 
+  let painted = false; // true = figuras pintadas (Gruta Viva)
+  /** Figura de actors.js com a origem em (x, y) do ecrã, virada para dir. */
+  function drawCast(s, x, y, dir = 1) {
+    const left = snap(x);
+    const top = (snap(y) - s.oy) * PX;
+    if (dir > 0) { ctx.drawImage(s.c, (left - s.ox) * PX, top, s.w * PX, s.h * PX); return; }
+    ctx.save();
+    ctx.translate((left + 1) * PX, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(s.c, -s.ox * PX, top, s.w * PX, s.h * PX);
+    ctx.restore();
+  }
+  /** Monstro pintado: a cor segue a vida (HP_TINT) e fica branco quando leva um tiro. */
+  const castTint = (e) => (e.hitT > 0 && (e.hitT >> 1) % 2 === 0 ? 'white' : hpTint(Math.ceil(e.hp || 1)));
+  const drawMob = (e, kind, f, x, y, dir) => drawCast(CAST.mob(kind, f, castTint(e)), x, y, dir);
+
   /** Desenha um sprite centrado em (x, y) do ecrã, alinhado à grelha. */
-  let painted = false; // true = os sprites levam volume (Gruta Viva)
   function drawSpr(s, x, y, scale = PX) {
-    if (painted) s = PAINT.shade(s);
     const left = (Math.round(x / scale) - (s.w >> 1)) * scale;
     const top = (Math.round(y / scale) - (s.h >> 1)) * scale;
     ctx.drawImage(s.c, left, top, s.w * scale, s.h * scale);
@@ -3492,8 +3508,12 @@
     const hp = Math.ceil(r.hp || 1);
     const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
     const i = r.state === 'wind' ? 2 : r.state === 'slam' ? 3 : Math.floor(r.walk) & 1;
-    const s = hp <= 1 && !white ? COCO[i] : flyerSpr('coco', i, hp, white);
-    drawSpr(s, r.x + (r.state === 'wind' && (r.t >> 1) & 1 ? PX : 0), GROUND - (s.h >> 1) * PX);
+    const x = r.x + (r.state === 'wind' && (r.t >> 1) & 1 ? PX : 0);
+    if (painted) drawMob(r, 'coco', i > 1 ? i + 6 : Math.floor(r.walk * 4) & 7, x, GROUND, r.dir);
+    else {
+      const s = hp <= 1 && !white ? COCO[i] : flyerSpr('coco', i, hp, white);
+      drawSpr(s, x, GROUND - (s.h >> 1) * PX);
+    }
     if (r.state === 'wind') text('!', r.x, GROUND - 100, 4, '#ef4444', 'center');
   }
   /** Onda de choque do Coco: uma crista de terra a correr rente ao chão. */
@@ -3540,13 +3560,27 @@
     ], GOPHER_PAL, true),
   ];
   function drawGopher(g) {
+    if (painted) { drawMob(g, 'gopher', ((g.t >> 2) & 3) + (g.phase === 'out' ? 4 : 0), g.x, g.y); return; }
     const hp = Math.ceil(g.hp || 1);
     const white = g.hitT > 0 && (g.hitT >> 1) % 2 === 0;
     const i = g.phase === 'out' ? 1 : 0;
     drawSpr(hp <= 1 && !white ? GOPHER[i] : flyerSpr('gopher', i, hp, white), g.x, g.y);
   }
 
+  /** Voador da Gruta Viva: 8 fotogramas por batida, cada um no seu tempo. */
+  function drawFlyerCast(f) {
+    const t = G.tick + ((f.baseX || f.sx || 0) | 0);
+    const lock = f.phase === 'lock';
+    const i = f.kind === 'big' ? (t >> 2) & 7
+      : f.kind === 'small' ? (t >> 1) & 7
+        : f.kind === 'mini' ? (t >> 2) & 7
+          : f.kind === 'banana' ? ((t >> 2) & 7) + (shielded(f) ? 0 : 8)
+            : ((t >> 3) & 7) + (f.shootT !== undefined && f.shootT < 24 && (f.shootT >> 2) % 2 === 0 ? 8 : 0);
+    drawMob(f, f.kind, i, f.x + (lock && (f.t >> 1) & 1 ? PX : 0), f.y);
+    if (lock) text('!', f.x, f.y - 76, 4, '#ef4444', 'center');
+  }
   function drawFlyer(f, frameT = G.tick) {
+    if (painted) { drawFlyerCast(f); return; }
     const hp = Math.ceil(f.hp || 1);
     const white = f.hitT > 0 && (f.hitT >> 1) % 2 === 0;
     const plain = hp <= 1 && !white;
@@ -3657,8 +3691,16 @@
     }
   }
 
+  /** Herói da Gruta Viva. Além do que drawHero usa: air (velocidade no ar, ou null) e dash. */
+  function drawHeroCast(x, y, hero, o) {
+    const act = o.dash ? 'dash' : o.air != null ? (o.air > 0 ? 'jump' : 'fall') : o.moving ? 'walk' : 'idle';
+    const f = act === 'walk' ? Math.floor(o.walk * 2) & 7 : act === 'idle' ? (G.tick >> 3) & 7 : 0;
+    const aim = o.aim === 'left' || o.aim === 'right' ? 'side' : o.aim || null;
+    drawCast(CAST.hero(hero.id, { act, f, aim, gun: hero.weapon, off: o.off || null, ready: o.ready }), x, y, o.facing);
+  }
   /** Desenha um herói com os pés em (x, y) do ecrã. o: { facing, walk, moving, aim } */
   function drawHero(x, y, hero, o) {
+    if (painted) { drawHeroCast(x, y, hero, o); return; }
     const gx = snap(x);
     const gy = snap(y);
     const s = o.facing;
@@ -3874,7 +3916,7 @@
 
   // ==================================================================== desenho: jogo
   function drawBolt(b) {
-    if (b.kind === 'banana') { drawSpr(BANANA_DROP, b.x, b.y); return; }
+    if (b.kind === 'banana') { if (painted) drawCast(CAST.mob('drop', 0), b.x, b.y); else drawSpr(BANANA_DROP, b.x, b.y); return; }
     // raio em ziguezague, 7 pixels para trás ao longo da direção
     const v = Math.hypot(b.vx, b.vy) || 1;
     const ux = b.vx / v;
@@ -4024,7 +4066,8 @@
     const white = b.hitT > 0 && (b.hitT & 2);
     if (b.state === 'dying' && (b.t >> 2) & 1) ctx.globalAlpha = 0.6;
     if (b.state === 'enter') ctx.globalAlpha = 0.5 + 0.5 * ((b.t >> 2) & 1); // a piscar: ainda não leva dano
-    drawSpr((white ? PTERO_WHITE : PTERO_SPR)[fr], b.x, b.y);
+    if (painted) drawCast(CAST.mob('ptero', Math.floor(b.walk * 2.8) & 7, white ? 'white' : null), b.x, b.y);
+    else drawSpr((white ? PTERO_WHITE : PTERO_SPR)[fr], b.x, b.y);
     ctx.globalAlpha = 1;
   }
 
@@ -4045,7 +4088,8 @@
     const white = b.hitT > 0 && (b.hitT & 2);
     const set = white ? REX_WHITE : REX;
     if (b.state === 'dying' && (b.t >> 2) & 1) ctx.globalAlpha = 0.6;
-    drawSpr(set[b.dir][frame], b.x, b.y - (REX_H / 2) * PX);
+    if (painted) drawCast(CAST.mob('rex', b.jump ? 2 : (Math.floor(b.walk * 3) & 7) + (frame === 2 ? 8 : 0), white ? 'white' : null), b.x, b.y, b.dir);
+    else drawSpr(set[b.dir][frame], b.x, b.y - (REX_H / 2) * PX);
     ctx.globalAlpha = 1;
     // propulsores (chamas pixel por baixo dos pés)
     if (b.jump) {
@@ -4253,16 +4297,6 @@
     ctx.globalAlpha = 1;
   }
 
-  /** Rastejante da Gruta Viva: com corpo em vez de linhas. */
-  function drawHound(r, pal) {
-    ctx.save();
-    ctx.translate((snap(r.x) + (r.dir < 0 ? 1 : 0)) * PX, 0);
-    ctx.scale(r.dir, 1);
-    const c = PAINT.hound(pal, Math.floor(r.walk));
-    ctx.drawImage(c.c, -12 * PX, (GG - 16) * PX, c.w * PX, c.h * PX);
-    ctx.restore();
-  }
-
   function drawCave() {
     const z = G.camZ;
     const art = living();
@@ -4289,11 +4323,8 @@
       if (r.emerge > 0) ctx.globalAlpha = 1 - r.emerge / 30;
       const white = r.hitT > 0 && (r.hitT >> 1) % 2 === 0;
       if (r.kind === 'coco') drawCoco(r);
-      else {
-        const pal = r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL;
-        if (art) drawHound(r, pal);
-        else drawRunnerPx(snap(r.x), GG, r.dir, r.walk, pal);
-      }
+      else if (art) drawMob(r, 'runner', Math.floor(r.walk * 2) & 7, r.x, GROUND, r.dir);
+      else drawRunnerPx(snap(r.x), GG, r.dir, r.walk, r.hp > 1 || white ? runnerPal(Math.ceil(r.hp), white) : RUNNER_PAL);
       drawPips(r.x, GROUND - 64, r);
       ctx.globalAlpha = 1;
     }
@@ -4310,7 +4341,7 @@
     const aim = p.aimT > 0 ? p.aim : null;
     for (const q of p.trail) { // rasto do dash
       ctx.globalAlpha = (q.t / 12) * 0.35;
-      drawHero(q.x, GROUND - q.h, hero, { facing: p.dashDir, walk: 1, moving: true, aim: null, off: G.offWeapon });
+      drawHero(q.x, GROUND - q.h, hero, { facing: p.dashDir, walk: 1, moving: true, aim: null, off: G.offWeapon, dash: true });
     }
     ctx.globalAlpha = 1;
     if (!p.dead && p.dashCool > 0) { // o dash a recarregar
@@ -4321,7 +4352,7 @@
     }
     if (!p.dead && !(p.inv > 0 && p.star <= 0 && p.dashT <= 0 && (G.tick >> 2) % 2)) {
       const ready = hero.weapon !== 'boomerang' || boomsOut() < boomMax();
-      drawHero(p.x, GROUND - p.h, hero, { facing: p.facing, walk: p.h > 0 ? 0 : p.walk, moving: p.vx !== 0 || p.h > 0, aim, ready, off: G.offWeapon });
+      drawHero(p.x, GROUND - p.h, hero, { facing: p.facing, walk: p.h > 0 ? 0 : p.walk, moving: p.vx !== 0 || p.h > 0, aim, ready, off: G.offWeapon, air: p.h > 0 ? p.vh : null, dash: p.dashT > 0 });
       if (G.shield) drawShield(p.x, GROUND - 50 - p.h);
     }
     if (hasBig('orbit') && !p.dead) drawOrbs();
@@ -4329,7 +4360,8 @@
       const bo = cutBoss(G.cut.t);
       if (bo) {
         const jig = bo.roar ? Math.round(rnd(-1, 1)) * 8 : 0;
-        drawSpr(GOPHER[bo.roar ? 1 : 0], W / 2 + jig, bo.y, PX * 6);
+        if (art) drawCast(CAST.mob('gopher', bo.roar ? 4 + ((G.tick >> 2) & 3) : 0, null, 4), W / 2 + jig, bo.y);
+        else drawSpr(GOPHER[bo.roar ? 1 : 0], W / 2 + jig, bo.y, PX * 6);
       }
     }
     if (art) { ctx = screen; PAINT.end(ctx); }
@@ -4369,6 +4401,7 @@
     if (!mode.ownHud && G.banner && G.banner.t > 0) {
       ctx.globalAlpha = clamp(G.banner.t / 30, 0, 1);
       text(G.banner.text, W / 2, 220, 8, '#67e8f9', 'center', '#1e1240');
+      if (living() && G.banner.text === `NÍVEL ${G.level}`) text(PAINT.seasonName(G.level), W / 2, 300, 3, '#fde68a', 'center', '#1e1240');
       ctx.globalAlpha = 1;
     }
     if (G.boss) drawBossBar(G.boss);
@@ -4586,6 +4619,7 @@
     ctx.fillStyle = 'rgba(3,3,8,.55)';
     ctx.fillRect(0, 0, W, H);
     const t = G.tick;
+    painted = living(); // com a Gruta Viva escolhida, o menu mostra as figuras dela
     // monstros a passear dos lados
     drawFlyer({ kind: 'big', x: 150 + Math.sin(t * 0.01) * 40, y: 330 + Math.sin(t * 0.03) * 30 });
     drawFlyer({ kind: 'small', x: 220 + Math.sin(t * 0.02) * 40, y: 450 + Math.cos(t * 0.05) * 20 });
@@ -4599,8 +4633,9 @@
     rows.forEach((k, i) => {
       const x = 104 + i * 300;
       const y = 190;
-      if (k === 'runner') drawRunnerPx(snap(x), snap(y + 24), 1, t * 0.12);
-      else drawFlyer({ kind: k, x, y, shootT: k === 'medusa' ? (t % 120) : undefined });
+      if (k === 'runner' && painted) drawMob({}, 'runner', (t >> 2) & 7, x - 28, y + 24, 1);
+      else if (k === 'runner') drawRunnerPx(snap(x), snap(y + 24), 1, t * 0.12);
+      else drawFlyer({ kind: k, x: painted ? x - 14 : x, y: painted ? y - (k === 'medusa' ? 28 : 8) : y, shootT: k === 'medusa' ? (t % 120) : undefined });
       text(MONSTERS[k].name, x + 52, y - 16, 2, '#e2e8f0');
       text(`${MONSTERS[k].points} PTS`, x + 52, y + 4, 3, '#fde047');
     });
@@ -4617,6 +4652,7 @@
       drawHero(b.x + b.w / 2 - 4, b.y + 116, h, { facing: 1, walk: t * 0.1, moving: sel && !aim, aim });
       text(h.name, b.x + b.w / 2, b.y + b.h - 26, 2, sel ? h.color : '#cbd5e1', 'center');
     });
+    painted = false;
     const hero = HEROES[G.hero];
     const sel = MODE_BTNS[G.modeSel].id;
     const wpn = MODES[sel].cave ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
