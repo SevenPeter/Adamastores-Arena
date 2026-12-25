@@ -1,4 +1,4 @@
-// Gruta Viva: a mesma gruta, pintada à maneira dos fundos de 256 cores com paleta animada (homenagem ao
+// Gruta HD: a mesma gruta, pintada à maneira dos fundos de 256 cores com paleta animada (homenagem ao
 // trabalho de Mark Ferrari; a cena é original). Aqui só há pintura: as regras são as do modo Gruta, em game.js.
 //
 // Como funciona: a cena é pintada UMA vez, em índices de 0 a 255 (um byte por pixel, `base`). Depois disso os
