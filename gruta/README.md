@@ -6,6 +6,7 @@ Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript
 **Link (GitHub Pages):** https://sevenpeter.github.io/Adamastores-Arena/gruta/
 
 A versão (0.N, onde N é o número do PR) aparece no canto do menu inicial e na pausa.
+O menu inicial tem só botões, com a Gruta Viva e a música dela por trás. Os controlos de cada modo aparecem na pausa.
 
 Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 
@@ -178,7 +179,7 @@ rastejar no teto ou uma câmara mais larga; a Dupla Arma passa então a disparar
 
 ## Gruta Viva
 
-O cartão **GRUTA VIVA**, à direita dos Adamastores, abre a mesma gruta com outra pintura. Regras, os três chefes, controlos e recorde são os da
+O botão **GRUTA VIVA**, por baixo dos Adamastores, abre a mesma gruta com outra pintura. Regras, os três chefes, controlos e recorde são os da
 Gruta, que continua igual no botão JOGAR.
 
 - É uma homenagem às paisagens de 256 cores de **Mark Ferrari**, com uma cena original: uma gruta à beira-mar, e ao fundo o Adamastor, um cabo com cara de gigante.
@@ -197,6 +198,10 @@ Gruta, que continua igual no botão JOGAR.
 
 - Os **cinco Adamastores**, os monstros e os chefes estão pintados de raiz em `actors.js`: esqueletos com volume, 8 fotogramas a andar,
   poses próprias para apontar, saltar e dash. Os tamanhos de acerto são os da Gruta. A vida extra dos monstros continua a ver-se na cor.
+- **Música lofi por estação** (`lofi.js`, sintetizada, sem ficheiros): caixinha de música na primavera, bossa nova com marimba no verão
+  tropical, guitarra lenta no calor, trompete com surdina no outono e sinos de vidro no gelo. Do início ao pleno de cada estação é a
+  mesma canção, cada vez mais cheia. Fica baixinha na pausa e cala-se na luta com o chefe, que tem a música dele.
+- Quando chove no ecrã ouve-se a chuva (mais forte no 5 do que no 10), e a cada relâmpago vem o trovão, com o atraso da distância.
 - O cenário está em `living.js`. As cores de cada hora estão no topo (`slots(...)`), e as estações na tabela `SEASONS`; o que cada uma
   planta na cena está em `dress`.
 
@@ -372,6 +377,7 @@ As ligações entre capítulos (ordem, perguntas, o que vem a seguir) estão no 
 run.js        a partida (classe Run): vidas, pontos, nível, modificadores, armas. Igual em todos os modos
 game.js       motor (entrada, som, desenho, menus) e o modo Gruta
 living.js     o cenário da Gruta Viva: a cena, a paleta animada e as estações
+lofi.js       a música das estações, a chuva e os trovões
 actors.js     as figuras da Gruta Viva: heróis, armas, monstros e chefes
 crossing.js   o modo Crossing: só o campo (casas, monstros, tiros)
 flush.js      o Autoclismo: campo, inimigos, armas e o Dom Folha Dupla

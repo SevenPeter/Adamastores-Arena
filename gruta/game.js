@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.33'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.34'; // 0.<número do PR que trouxe esta versão>
   const PAINT = window.GRUTA_LIVING; // o cenário da Gruta Viva (living.js)...
   const CAST = window.GRUTA_ACTORS; // ...e as figuras (actors.js)
   const W = 1280;
@@ -586,7 +586,7 @@
     }, { capture: true });
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     addEventListener('blur', releaseTouch);
-    document.addEventListener('visibilitychange', () => { releaseTouch(); if (document.hidden && G.scene === 'play') G.paused = true; });
+    document.addEventListener('visibilitychange', () => { releaseTouch(); if (document.hidden && G.scene === 'play') G.paused = true; if (document.hidden && lofi) lofi.hush(); });
     setTouch(touchOn, false);
   }
   function syncTouch() {
@@ -643,7 +643,7 @@
   //   onCard(c)           um modificador acabado de escolher precisa de algo no campo (ex.: Torreta)
   //   startAnte()         "Aumentar a parada"; anteText = o que muda
   //   progress()          { k: 0..1, label } da barra do nível
-  //   help(touch)         linhas de ajuda no menu; blurb = { name, desc } em vez da arma
+  //   help(touch)         controlos, para mostrar na pausa
   const MODES = {};
   let mode = null;
   // a Gruta Viva é o mesmo jogo, por isso partilha o recorde da Gruta
@@ -774,11 +774,30 @@
 
   /** Gruta Viva: as mesmas regras, com o cenário de living.js. */
   MODES.living = { ...MODES.cave, id: 'living', name: 'Gruta Viva' };
-  const living = () => (G.scene === 'title' ? MODE_BTNS[G.modeSel].id : mode.id) === 'living';
+  const living = () => G.scene === 'title' || mode.id === 'living'; // o menu também se passa na Gruta Viva
+  const MENU_STAGE = 25 * 60; // passos que cada nível do ano fica no menu
   /** O cenário muda com o nível (5 estações de 3 níveis, sempre à volta). No menu vai passando. */
+  const yearLevel = () => (G.scene === 'title' ? 1 + Math.floor(G.tick / MENU_STAGE) % 15 : G.level);
   function stepSeason() {
-    if (G.scene === 'title') PAINT.setLevel(1 + Math.floor(G.tick / 400) % 15);
-    else if (mode.id === 'living') PAINT.setLevel(G.level);
+    if (living()) PAINT.setLevel(yearLevel());
+  }
+
+  // Música da estação e som do tempo que faz (lofi.js). Só na Gruta Viva e no menu; na luta com o chefe toca a dele.
+  let lofi = null;
+  function stepLofi() {
+    if (!ac || ac.state !== 'running') return;
+    const on = living();
+    if (!lofi) { if (!on) return; lofi = window.GRUTA_LOFI.make(ac); }
+    const sky = PAINT.sky();
+    const year = (yearLevel() - 1) % 15;
+    lofi.set({
+      season: on && !bossMusic.on ? Math.floor(year / 3) : -1,
+      stage: year % 3,
+      rain: on ? sky.rain : 0,
+      duck: G.scene === 'play' && !!G.paused,
+    });
+    if (on && sky.strike) lofi.thunder();
+    lofi.pump();
   }
 
   // Dificuldade: sobe a cada nível limpo (mais monstros, mais tiros).
@@ -2030,7 +2049,9 @@
     let el = null;
     let fallback = false;
     return {
+      on: false,
       play() {
+        this.on = true;
         if (fallback) { music.play(BOSS_SONG); return; }
         try {
           if (!el) {
@@ -2045,6 +2066,7 @@
         } catch (e) { fallback = true; music.play(BOSS_SONG); }
       },
       stop() {
+        this.on = false;
         if (el) el.pause();
         music.stop();
       },
@@ -2964,20 +2986,20 @@
   }
 
   // ==================================================================== menus
-  // Botões por baixo dos heróis: um por modo de jogo
+  // Botões por baixo dos heróis: um por modo de jogo. As duas grutas em cima, os outros jogos em baixo
   const MODE_BTNS = [
-    { id: 'story', label: 'STORY MODE', x: 104, y: 596, w: 250, h: 60 },
-    { id: 'cave', label: 'JOGAR', x: 378, y: 596, w: 250, h: 60 },
-    { id: 'crossing', label: 'CROSSING MODE', x: 652, y: 596, w: 250, h: 60 },
-    { id: 'flush', label: 'AUTOCLISMO', x: 926, y: 596, w: 250, h: 60 },
-    { id: 'living', label: 'GRUTA VIVA', x: 996, y: 336, w: 252, h: 148, thumb: true }, // cartão com a cena em miniatura
+    { id: 'living', label: 'GRUTA VIVA', x: 196, y: 532, w: 432, h: 68 },
+    { id: 'cave', label: 'JOGAR', x: 652, y: 532, w: 432, h: 68 },
+    { id: 'story', label: 'STORY MODE', x: 196, y: 620, w: 280, h: 68 },
+    { id: 'crossing', label: 'CROSSING MODE', x: 500, y: 620, w: 280, h: 68 },
+    { id: 'flush', label: 'AUTOCLISMO', x: 804, y: 620, w: 280, h: 68 },
   ];
   const locked = (id) => id === 'flush' && store.get('flush', '') !== '1';
-  const BTN_RESUME = { x: 496, y: 340, w: 288, h: 56 };
-  const BTN_QUIT = { x: 496, y: 412, w: 288, h: 56 };
+  const BTN_RESUME = { x: 460, y: 340, w: 360, h: 56 };
+  const BTN_QUIT = { x: 460, y: 412, w: 360, h: 56 };
   const BTN_AGAIN = { x: 340, y: 520, w: 288, h: 60 };
   const BTN_MENU = { x: 652, y: 520, w: 288, h: 60 };
-  const heroCard = (i) => ({ x: 308 + i * 132, y: 336, w: 120, h: 148 });
+  const heroCard = (i) => ({ x: 308 + i * 136, y: 356, w: 120, h: 152 });
   const hit = (c, b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h;
 
   // ==================================================================== modo de programador
@@ -3086,6 +3108,7 @@
     G.tick++;
     poll();
     stepSeason();
+    stepLofi();
     if (G.scene === 'title') updateTitle();
     else if (G.scene === 'play') updatePlay();
     else updateOver();
@@ -4571,6 +4594,10 @@
   }
 
   function drawPause() {
+    const help = !mode.cave ? mode.help(touchOn) : touchOn
+      ? ['ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
+      : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L',
+        'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA'];
     ctx.fillStyle = 'rgba(3,3,8,.75)';
     ctx.fillRect(0, 0, W, H);
     titleText('PAUSA', W / 2, 220, 10, '#fde047', '#f59e0b');
@@ -4578,6 +4605,7 @@
     button(BTN_RESUME, 'CONTINUAR', true);
     button(BTN_QUIT, 'SAIR PARA O INÍCIO', false);
     text('ESC / P / MENU (☰) PARA CONTINUAR', W / 2, 500, 2, '#94a3b8', 'center');
+    help.forEach((l, i) => text(l, W / 2, 636 + i * 24, 2, '#94a3b8', 'center'));
     const tags = modTags();
     if (tags.length) {
       text('MODIFICADORES', W / 2, 550, 2, '#64748b', 'center');
@@ -4614,73 +4642,22 @@
     text('O RECORDE NÃO É GUARDADO EM MODO DEV', W / 2, 660, 2, '#64748b', 'center');
   }
 
+  /** Menu inicial: a Gruta Viva por trás, os botões e a versão. Mais nada. */
   function drawTitle() {
     drawWorld();
-    ctx.fillStyle = 'rgba(3,3,8,.55)';
-    ctx.fillRect(0, 0, W, H);
     const t = G.tick;
-    painted = living(); // com a Gruta Viva escolhida, o menu mostra as figuras dela
-    // monstros a passear dos lados
-    drawFlyer({ kind: 'big', x: 150 + Math.sin(t * 0.01) * 40, y: 330 + Math.sin(t * 0.03) * 30 });
-    drawFlyer({ kind: 'small', x: 220 + Math.sin(t * 0.02) * 40, y: 450 + Math.cos(t * 0.05) * 20 });
-
-    titleText('GRUTA DOS ADAMASTORES', W / 2, 44, 7, '#a5f3fc', '#8b5cf6');
-    text(`V${VERSION}`, W - 16, 16, 2, '#64748b', 'right');
-    text('ANDA PARA OS LADOS, DISPARA PARA CIMA E PARA OS LADOS. UM TIRO MATA.', W / 2, 120, 2, '#cbd5e1', 'center');
-
-    // tabela de pontos
-    const rows = ['big', 'small', 'medusa', 'runner'];
-    rows.forEach((k, i) => {
-      const x = 104 + i * 300;
-      const y = 190;
-      if (k === 'runner' && painted) drawMob({}, 'runner', (t >> 2) & 7, x - 28, y + 24, 1);
-      else if (k === 'runner') drawRunnerPx(snap(x), snap(y + 24), 1, t * 0.12);
-      else drawFlyer({ kind: k, x: painted ? x - 14 : x, y: painted ? y - (k === 'medusa' ? 28 : 8) : y, shootT: k === 'medusa' ? (t % 120) : undefined });
-      text(MONSTERS[k].name, x + 52, y - 16, 2, '#e2e8f0');
-      text(`${MONSTERS[k].points} PTS`, x + 52, y + 4, 3, '#fde047');
-    });
-    text('A MEDUSA ELÉTRICA DISPARA NA DIAGONAL · OS MONSTROS FICAM 1% MAIS RÁPIDOS A CADA 20 S', W / 2, 242, 2, '#6ee7b7', 'center');
-    text('3 VIDAS · VIDA EXTRA A CADA 20 000 · LIMPA UM NÍVEL E ESCOLHE UM MODIFICADOR', W / 2, 268, 2, '#94a3b8', 'center');
-
-    // escolha do herói
-    text('ESCOLHE O TEU ADAMASTOR', W / 2, 312, 3, '#e2e8f0', 'center');
+    text(`V${VERSION}`, W - 16, 16, 2, '#e2e8f0', 'right');
+    painted = true; // os heróis da Gruta Viva
     HEROES.forEach((h, i) => {
       const b = heroCard(i);
       const sel = i === G.hero;
       pbox(b, sel ? '#0b3b4a' : '#0f1228', sel ? h.color : '#334155');
       const aim = sel ? ['up', 'right', null][((t / 50) | 0) % 3] : null;
-      drawHero(b.x + b.w / 2 - 4, b.y + 116, h, { facing: 1, walk: t * 0.1, moving: sel && !aim, aim });
+      drawHero(b.x + b.w / 2 - 4, b.y + 120, h, { facing: 1, walk: t * 0.1, moving: sel && !aim, aim });
       text(h.name, b.x + b.w / 2, b.y + b.h - 26, 2, sel ? h.color : '#cbd5e1', 'center');
     });
     painted = false;
-    const hero = HEROES[G.hero];
-    const sel = MODE_BTNS[G.modeSel].id;
-    const wpn = MODES[sel].cave ? weaponOf(hero) : WEAPONS[MODES[sel].weapon()];
-    const shut = locked(sel);
-    const blurb = shut ? { name: '???', desc: `Limpa o nível ${FLUSH_LEVEL} da Gruta para descobrir` } : MODES[sel].blurb || { name: `ARMA: ${wpn.name}`, desc: wpn.desc };
-    text(blurb.name, W / 2, 496, 3, hero.color, 'center');
-    text(blurb.desc, W / 2, 528, 2, '#e2e8f0', 'center');
-
-    // controlos
-    const lines = shut ? [] : !MODES[sel].cave ? MODES[sel].help(touchOn) : touchOn
-      ? ['TELEMÓVEL: ARRASTA O DEDO À ESQUERDA PARA ANDAR · À DIREITA PARA APONTAR E DISPARAR']
-      : ['TECLADO: A/D ANDA · SETAS DISPARAM (↑ ← →) · OU W/ESPAÇO, J, L · ESC PAUSA',
-        'COMANDO XBOX: ANALÓGICO ANDA · Y OU A PARA CIMA · X OU LB À ESQUERDA · B OU RB À DIREITA · ☰ PAUSA'];
-    lines.forEach((l, i) => text(l, W / 2, 554 + i * 20, 2, '#94a3b8', 'center'));
-    if (usingPad) text(`${lastPads.length} COMANDO(S) LIGADO(S)`, 24, 696, 2, '#4ade80');
-    MODE_BTNS.forEach((b, i) => {
-      const hot = i === G.modeSel && (t >> 4) % 2 === 0;
-      if (!b.thumb) { button(b, locked(b.id) ? '???' : b.label, hot); return; }
-      pbox(b, '#04040c', i === G.modeSel ? (hot ? '#f8fafc' : '#67e8f9') : '#67e8f9');
-      PAINT.thumb(ctx, t, b.x + 2 * PX, b.y + 2 * PX, b.w - 4 * PX, b.h - 4 * PX);
-      ctx.fillStyle = hot ? '#0e7490' : 'rgba(4,4,12,.72)';
-      ctx.fillRect(b.x + 2 * PX, b.y + b.h - 10 * PX, b.w - 4 * PX, 8 * PX);
-      text(b.label, b.x + b.w / 2, b.y + b.h - 34, 3, '#f8fafc', 'center');
-    });
-    text('▶', MODE_BTNS[G.modeSel].x - 20, MODE_BTNS[G.modeSel].y + MODE_BTNS[G.modeSel].h / 2 - 10, 3, '#fde047', 'center');
-    text(touchOn ? 'TOCA NUM ADAMASTOR PARA O ESCOLHER E DEPOIS NO MODO DE JOGO' : '←/→ ESCOLHE O ADAMASTOR · ↑/↓ ESCOLHE O MODO · ENTER, ESPAÇO OU A PARA JOGAR', W / 2, 672, 2, '#64748b', 'center');
-    const bests = MODE_BTNS.filter((b) => b.id !== 'living' && bestOf(b.id)).map((b) => `${MODES[b.id].name}: ${bestOf(b.id)}`);
-    if (bests.length) text(`RECORDES · ${bests.join(' · ')}`, W / 2, 696, 2, '#fde047', 'center');
+    MODE_BTNS.forEach((b, i) => button(b, locked(b.id) ? '???' : b.label, i === G.modeSel));
   }
 
   function drawOver() {

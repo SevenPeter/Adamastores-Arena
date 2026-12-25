@@ -758,6 +758,7 @@ window.GRUTA_LIVING = (() => {
   let weather0 = ['petal', 0];
   let flash = 0; // relâmpago
   let nextFlash = 200;
+  let strike = false; // caiu um relâmpago desde a última pergunta (para o trovão)
   let weights = [1, 0, 0, 0, 0];
   let flow = 1;
   const phase = CYCLES.map(() => 0);
@@ -859,7 +860,7 @@ window.GRUTA_LIVING = (() => {
 
     // relâmpago: clareia o céu, o mar e as arestas da rocha (devagar, sem estroboscópio)
     if (weights[4] > 0.4 && weather0[0] === 'rain') {
-      if (--nextFlash <= 0) { flash = 1; nextFlash = 420 + Math.random() * 500; }
+      if (--nextFlash <= 0) { flash = 1; strike = true; nextFlash = 420 + Math.random() * 500; }
     }
     flash = Math.max(0, flash - 0.022);
     if (flash > 0) {
@@ -992,17 +993,19 @@ window.GRUTA_LIVING = (() => {
     cg.putImageData(img, 0, 0, x0, 0, x1 - x0, y1);
   }
 
+  /** O tempo que faz: rain 0-1 e strike se caiu um relâmpago desde a última vez. */
+  function sky() {
+    const [kind, count] = weather0;
+    const s = { rain: kind === 'rain' ? (count / 130) * smooth(0.3, 1, fade) : 0, strike };
+    strike = false;
+    return s;
+  }
   /** O fundo, em coordenadas do jogo (já com a câmara aplicada). */
   function draw(ctx, tick, wide) {
     refresh(tick, wide);
     ctx.imageSmoothingEnabled = false;
     if (wide) ctx.drawImage(cv, X0 * 4, 0, TW * 4, TH * 4);
     else ctx.drawImage(cv, -X0 - 4, 0, VW + 8, VH + 4, -16, 0, (VW + 8) * 4, (VH + 4) * 4);
-  }
-  /** Miniatura para o botão do menu: um recorte da cena, 1 pixel da arte por pixel. */
-  function thumb(ctx, tick, x, y, w, h) {
-    refresh(tick, false);
-    ctx.drawImage(cv, 40 - X0, 22, w, h, x, y, w, h);
   }
 
   // ==================================================================== personagens
@@ -1047,5 +1050,5 @@ window.GRUTA_LIVING = (() => {
     ctx.drawImage(actors.canvas, X0 * 4, 0, TW * 4, TH * 4);
   }
 
-  return { draw, thumb, begin, end, setLevel, seasonName, lights: LIGHTS.filter((l) => l.y < 180) };
+  return { draw, begin, end, setLevel, seasonName, sky, lights: LIGHTS.filter((l) => l.y < 180) };
 })();
