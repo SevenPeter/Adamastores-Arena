@@ -547,6 +547,34 @@ window.GRUTA_ACTORS = (() => {
       leg(-5, 0, false, 0.02); leg(6, 2.9, true, 0.02);
       return p.done();
     },
+    /** Lamborghini das Ptero-Crias, virado para a direita. f: 0-3 rodas a girar. Origem no chão, a meio. */
+    lambo(f, S) {
+      const p = new Pix(58, 20, 28, 18, S);
+      const c = '#ffc414';
+      // cabine em cunha, com as crias lá dentro
+      p.poly([[-15, -10], [-7, -16.4], [3, -16.4], [15, -9]], '#c98a06', (x) => 0.5 + x * 0.008);
+      p.poly([[-5.6, -10], [-5.6, -15], [2.4, -15], [11.6, -9.4]], '#24506e', (x, y) => ((x - y) % 9 < 2 ? 0.85 : 0.4));
+      for (const x of [-3, 3]) { p.ball(x, -11, 1.9, 1.9, '#ff9238'); p.dot(x + 1, -12, '#a5f3fc'); p.dot(x + 2, -11, '#ffd95a'); }
+      p.line(0, -15, 1, -10, '#8a5a04');
+      // carroçaria: bico baixo à frente, traseira alta e cortada
+      p.poly([[-26, -10.6], [-14, -11.4], [13, -10], [28, -4.6], [28, -2], [-25, -2]], c, (x, y) => 0.92 + (y + 11) * -0.06);
+      p.line(-24, -6, 24, -6, '#a86a00');
+      p.poly([[-16, -9.4], [-9, -9], [-12, -6], [-17, -6]], '#241608', 0.3); // entrada de ar
+      p.line(-8, -9, -6, -3, '#a86a00'); p.line(7, -9, 6, -3, '#a86a00'); // porta
+      p.line(-25, -2, 27, -2, '#241608');
+      // aileron, farolins e farol
+      p.line(-28, -15, -18, -15, '#241608'); p.line(-28, -14, -18, -14, '#8a5a04'); p.line(-22, -13, -21, -11, '#241608');
+      p.line(-26, -9, -26, -7, '#ff2e4d'); p.dot(-27, -3, '#94a3b8');
+      p.line(21, -7, 24, -6, '#fffbe0'); p.dot(25, -5, '#ffffff');
+      for (const x of [-16, 16]) {
+        p.ball(x, -4, 4.7, 4.7, '#1c1a24');
+        p.ball(x, -4, 2.8, 2.8, '#cbd5e1');
+        const a = (f / 4) * (TAU / 4);
+        for (let i = 0; i < 4; i++) p.dot(x + Math.cos(a + (i * TAU) / 4) * 1.9, -4 + Math.sin(a + (i * TAU) / 4) * 1.9, '#334155');
+        p.dot(x, -4, '#f8fafc');
+      }
+      return p.done();
+    },
     /** A banana que cai. */
     drop(f, S) {
       const p = new Pix(13, 17, 6, 8, S);

@@ -8,7 +8,7 @@
 window.GRUTA_MODES.wall = (kit) => {
   'use strict';
 
-  const { G, W, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble, text } = kit;
+  const { G, W, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble, text, scaleHp } = kit;
 
   const X0 = 40;
   const X1 = W - 40;
@@ -40,7 +40,7 @@ window.GRUTA_MODES.wall = (kit) => {
   const LEVELS = [
     { hp: [2, 2, 1, 1, 1], ball: [7, 11], foes: 1, eye: 0 },
     { hp: [3, 3, 2, 2, 2, 1], ball: [7.5, 12], foes: 2, eye: 0 },
-    { hp: [4, 4, 3, 3, 2, 2, 2, 2], ball: [7.5, 12], foes: 2, eye: 44 },
+    { hp: [4, 4, 3, 3, 2, 2, 2, 2], ball: [7.5, 12], foes: 2, eye: 66 },
   ];
   const NEED = 0.8; // parte da muralha que chega para passar
 
@@ -56,10 +56,11 @@ window.GRUTA_MODES.wall = (kit) => {
   function setup(i) {
     const turning = i === 0 && !G.story.barDown;
     S = { i, bricks: [], foes: [], bolts: [], balls: [], digits: [], eye: null, broken: 0, foeT: 200, cry: null, cryT: 0, intro: 0, from: turning ? G.story.carry || { x: 96, y: 348 } : null };
-    LEVELS[i].hp.forEach((hp, r) => {
+    LEVELS[i].hp.forEach((base, r) => {
       for (let c = 0; c < COLS; c++) {
         if (i === 1 && c % 5 === 2 && r > 1) continue; // fendas
         if (i === 2 && c > 4 && c < 10 && r > 1 && r < 7) continue; // o lugar do olho
+        const hp = scaleHp(base);
         S.bricks.push({ r, x: X0 + c * CW + CW / 2, y: ROW0 + r * CH + CH / 2, hw: CW / 2, hh: CH / 2, hp, max: hp, hitT: 0, color: LOOKS[i].bricks[r % LOOKS[i].bricks.length] });
       }
     });
@@ -218,7 +219,7 @@ window.GRUTA_MODES.wall = (kit) => {
     if (S.foes.length < def().foes && --S.foeT <= 0) {
       S.foeT = rnd(200, 340);
       const dir = pick([-1, 1]);
-      S.foes.push({ kind: pick(['big', 'small', 'medusa']), x: dir > 0 ? X0 - 40 : X1 + 40, y: rnd(370, 440), dir, t: rnd(0, 99), rad: 26, hp: 2, hitT: 0, color: S.i ? '#a78bfa' : '#ff2e4d' });
+      S.foes.push({ kind: pick(['big', 'small', 'medusa']), x: dir > 0 ? X0 - 40 : X1 + 40, y: rnd(370, 440), dir, t: rnd(0, 99), rad: 26, hp: scaleHp(2), hitT: 0, color: S.i ? '#a78bfa' : '#ff2e4d' });
     }
     for (const f of S.foes) { // não disparam: só se metem à frente da bola
       f.t++;

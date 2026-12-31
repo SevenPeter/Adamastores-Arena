@@ -20,13 +20,14 @@ Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 - A **Medusa Elétrica** brilha antes de disparar e larga dois raios na diagonal (baixo-esquerda e baixo-direita):
   mesmo por baixo dela estás a salvo, ao lado não.
 - Das grutas da esquerda e da direita saem rastejantes que correm até ti. Se te tocarem antes de os matares, morres.
-- Um tiro mata qualquer monstro.
+- Cada tiro tira 1 de vida. Todos os inimigos e chefes têm mais 50% de vida do que a base (`HP_MUL`, em `run.js`). Quando a conta não
+  dá certa é à sorte: um monstro de 1 nasce com 1 ou com 2, metade das vezes cada.
 - 3 vidas, vida extra a cada 20 000 pontos.
 - **Níveis:** cada nível limpa-se matando um número de monstros (nível 1: 30, depois +5 por nível; a barra
   fina por baixo do topo mostra quanto falta). Ao limpar, a gruta esvazia e escolhes **1 de 3 modificadores**.
   Cada nível novo traz mais monstros e mais tiros.
 - Ao chegar ao **nível 5** (e depois 10, 15...) a escolha é de **modificadores grandes**.
-- A partir do **nível 6** alguns monstros nascem com **2 de vida** (a partir do 10 podem ter 3, do 14 podem ter 4...).
+- A partir do **nível 6** a vida base de alguns monstros sobe para **2** (a partir do 10 pode ser 3, do 14 pode ser 4...), antes dos +50%.
   Quanto mais vida, menos néon: vermelho quente → carmim → vinho → ferro. Cada tiro tira 1 de vida e o monstro
   volta um passo para a cor néon original. Os pontinhos por cima mostram a vida que falta. Valem mais pontos.
 - Às vezes um voador **teletransporta-se**: fecha-se um portal onde estava e abre-se outro onde aparece.
@@ -66,19 +67,22 @@ Todos tocam a música do chefe e dão a mesma recompensa: +1 vida e a escolha se
 
 Um pterodáctilo gigante que marcha pelo céu como uma frota de naves.
 
-- 500 de vida (1000 no nível 25, ...), com barra de vida em baixo.
+- 750 de vida (1500 no nível 25, ...), com barra de vida em baixo.
 - Vai de um lado ao outro e, em cada parede, vira e desce um degrau. Quanto menos vida tem, mais depressa anda.
   Ao chegar ao degrau mais baixo grita e volta a subir para o topo (nunca chega a tocar no jogador).
 - Larga ovos-bomba a direito para baixo. Abaixo de 33% larga 3 de cada vez, em leque.
-- Põe esquadrões de **Ptero-Crias** (1 de vida, 60 pontos): 6 de cada vez (12 abaixo de 50%). Marcham em bloco,
+- Põe esquadrões de **Ptero-Crias** (1 ou 2 de vida, 60 pontos por cada vida): 6 de cada vez (12 abaixo de 50%). Marcham em bloco,
   descem um degrau em cada parede e disparam a direito para baixo. As crias ficam por baixo dela e apanham os tiros.
+- As crias **nunca param de descer**. Se um esquadrão chega ao fundo fica **invencível**, salta para dentro de um **Lamborghini** e
+  atropela-te: tira **2 vidas**. No nível 5 não há como fugir, por isso mata-as antes de chegarem lá. Mais tarde o salto e o dash
+  escapam, e o Escudo de Faíscas aguenta o golpe. Se a Rainha morrer, o carro rebenta.
 - Ao morrer: +6 000 pontos (×2 no nível 25, ...).
 
 ### Mestre das Luzes
 
 Uma senhora com uma lâmpada no lugar da cabeça, de vestido decotado e saia.
 
-- 800 de vida (1600 no nível 35, ...), com barra de vida em baixo e marcas nos 66% e 33%.
+- 1200 de vida (2400 no nível 35, ...), com barra de vida em baixo e marcas nos 66% e 33%.
 - Desce com as luzes acesas e depois **apaga-as**: a gruta fica toda às escuras, menos ele, que tem um holofote
   a apontar-lhe do teto. Tu ficas só uma silhueta muito fraca (10%); os teus tiros veem-se, mas não iluminam nada.
 - Do teto carregam **lasers**: vê-se a carga (uma barra no teto a encher e uma bola vermelha a crescer e a piscar, com pingos a cair) durante 1 s e depois o raio
@@ -94,7 +98,7 @@ Uma senhora com uma lâmpada no lugar da cabeça, de vestido decotado e saia.
 
 Um T-Rex com um laser na cabeça.
 
-- 1000 de vida (2000 no nível 20, ...), com barra de vida em baixo, marcas nos 66% e 33% e marcas pequenas a cada 10%.
+- 1500 de vida (3000 no nível 20, ...), com barra de vida em baixo, marcas nos 66% e 33% e marcas pequenas a cada 10%.
 - A cada **10%** de vida que perde chama reforços: 2 voadores normais e 1 rastejante.
 - Anda pelo seu lado da gruta. Tocar-lhe mata.
 - De vez em quando carrega o laser: primeiro a mira segue-te (pontilhado), depois **tranca** naquele sítio (linha cheia a piscar e um X) e só então dispara lá. Mexe-te!
@@ -254,7 +258,7 @@ Terceiro jogo, visto de cima, que se abre ao **limpar o nível 25 da Gruta**. Fi
 | Doseador de Sabão, Ambientador, Secador | Tiro a tiro, leque curto e rajada. Fazem barulho e chamam quem ouvir |
 
 - As armas apanham-se a passar por cima, e qualquer arma atirada derruba. Abrir uma porta em cima de alguém também.
-- Inimigos: rolos (corpo a corpo), guardanapos (disparam), rolos de cozinha (aguentam 3) e toalhetes húmidos (muito rápidos).
+- Inimigos: rolos (corpo a corpo), guardanapos (disparam), rolos de cozinha (aguentam 4 ou 5) e toalhetes húmidos (muito rápidos).
 
 | Ação | Teclado e rato | Comando Xbox | Telemóvel |
 |---|---|---|---|
@@ -278,9 +282,9 @@ quando o texto se desfaz a bola entra. Cada inimigo destruído dá-te o poder de
 
 | Nível | Gráficos | Inimigo |
 |---|---|---|
-| 1 | 3 cores chapadas: preto, branco e vermelho | Uma raquete, 3 golos |
-| 2 | Pixel art simples, sem brilhos | Uma raquete com olho, 4 golos |
-| 3 | Néon, já dentro da gruta | Um Trovejante com uma barreira, 5 golos |
+| 1 | 3 cores chapadas: preto, branco e vermelho | Uma raquete, 4 golos |
+| 2 | Pixel art simples, sem brilhos | Uma raquete com olho, 6 golos |
+| 3 | Néon, já dentro da gruta | Um Trovejante com uma barreira, 8 golos |
 
 - Cada golo arranca um bocado ao inimigo, que fica mais pequeno. A bola acelera a cada toque, e o ângulo depende do sítio
   da raquete onde bate.

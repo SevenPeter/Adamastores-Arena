@@ -10,7 +10,7 @@
 window.GRUTA_MODES.flush = (kit) => {
   'use strict';
 
-  const { G, W, H, HEROES, ctx, clamp, rnd, pick, held, pressed, sfx, rumble, text, glow, flashAt, burst, popText } = kit;
+  const { G, W, H, HEROES, ctx, clamp, rnd, pick, held, pressed, sfx, rumble, text, glow, flashAt, burst, popText, scaleHp } = kit;
   const MAPS = window.GRUTA_FLUSH_MAPS;
 
   // ==================================================================== afinar
@@ -22,7 +22,7 @@ window.GRUTA_MODES.flush = (kit) => {
   const SEE = 580; // até onde veem
   const CONE = 1.05; // meio ângulo de visão (rad)
   const COMBO_T = 170; // passos para juntar mais uma morte ao combo
-  const BOSS_HP = 40;
+  const BOSS_HP = 60;
 
   // Corpo a corpo: reach, arc (meio ângulo), dmg. Armas de fogo: n projéteis, spread, v, life, ammo, noise = até onde se ouve.
   const ARMS = {
@@ -147,7 +147,7 @@ window.GRUTA_MODES.flush = (kit) => {
   const newGun = (id, x, y, ammo = ARMS[id].ammo || 0) => ({ id, x, y, a: rnd(0, 6), ammo });
   function addFoe([kind, gun, patrol], x, y) {
     const k = KINDS[kind];
-    L.foes.push({ kind, gun, patrol: !!patrol, x, y, a: pick([0, 1, 2, 3]) * (Math.PI / 2), hp: k.hp, state: patrol ? 'patrol' : 'idle', t: rnd(60, 200), react: k.react || 0, cool: 0, wind: 0, down: 0, lost: 0, walk: rnd(0, 4), hitT: 0, dead: false });
+    L.foes.push({ kind, gun, patrol: !!patrol, x, y, a: pick([0, 1, 2, 3]) * (Math.PI / 2), hp: k.hp > 1 ? scaleHp(k.hp) : 1, state: patrol ? 'patrol' : 'idle', t: rnd(60, 200), react: k.react || 0, cool: 0, wind: 0, down: 0, lost: 0, walk: rnd(0, 4), hitT: 0, dead: false });
   }
 
   /** Percorre a linha de a até b em passos pequenos; stop(cx, cy) diz se a casa a corta. */

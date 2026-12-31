@@ -7,7 +7,7 @@
 window.GRUTA_MODES.city = (kit) => {
   'use strict';
 
-  const { G, W, HEROES, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble } = kit;
+  const { G, W, HEROES, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble, scaleHp } = kit;
 
   const GROUND = 640;
   const B = 40; // lado de um bloco
@@ -31,7 +31,7 @@ window.GRUTA_MODES.city = (kit) => {
 
   function setup(i) {
     S = { i, blocks: [], tanks: [], foes: [], bolts: [], broken: 0, tankT: 120, foeT: 200 };
-    const hp = LEVELS[i].hp;
+    const hp = scaleHp(LEVELS[i].hp);
     LEVELS[i].towers.forEach(([c, w, h], n) => {
       for (let x = 0; x < w; x++) for (let r = 0; r < h; r++) S.blocks.push({ kind: 'block', n, col: c + x, r, x: (c + x) * B + B / 2, y: GROUND - r * B - B / 2, vy: 0, hw: B / 2, hh: B / 2, rad: 22, hp, max: hp, hitT: 0, lit: Math.random() < 0.6, color: LOOKS[i].towers[n % LOOKS[i].towers.length] });
     });
@@ -101,7 +101,8 @@ window.GRUTA_MODES.city = (kit) => {
     if (S.tanks.length < def().tanks && --S.tankT <= 0) {
       S.tankT = rnd(160, 260);
       const dir = pick([-1, 1]);
-      S.tanks.push({ kind: 'tank', x: dir > 0 ? -40 : W + 40, y: GROUND - 16, dir, rad: 24, hp: 3, maxHp: 3, hitT: 0, shootT: 100, color: '#84cc16' });
+      const hp = scaleHp(3);
+      S.tanks.push({ kind: 'tank', x: dir > 0 ? -40 : W + 40, y: GROUND - 16, dir, rad: 24, hp, maxHp: hp, hitT: 0, shootT: 100, color: '#84cc16' });
     }
     for (const o of S.tanks) {
       if (o.hitT > 0) o.hitT--;
@@ -113,7 +114,8 @@ window.GRUTA_MODES.city = (kit) => {
     if (S.foes.length < def().flyers && --S.foeT <= 0) {
       S.foeT = rnd(200, 320);
       const dir = pick([-1, 1]);
-      S.foes.push({ kind: pick(['big', 'medusa', 'small']), x: dir > 0 ? -40 : W + 40, y: rnd(110, 220), dir, t: rnd(0, 99), rad: 28, hp: 2, maxHp: 2, hitT: 0, shootT: rnd(80, 140), color: '#a78bfa' });
+      const hp = scaleHp(2);
+      S.foes.push({ kind: pick(['big', 'medusa', 'small']), x: dir > 0 ? -40 : W + 40, y: rnd(110, 220), dir, t: rnd(0, 99), rad: 28, hp, maxHp: hp, hitT: 0, shootT: rnd(80, 140), color: '#a78bfa' });
     }
     for (const f of S.foes) {
       f.t++;
