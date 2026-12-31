@@ -18,6 +18,9 @@ window.GRUTA_CORE = (() => {
   const ANTE_POINTS = 1.5; // depois de aumentar a parada os pontos valem mais 50%
   const SPEED_EVERY = 20 * 60; // a cada 20 s de jogo os monstros ficam 1% mais rápidos
   const MULTI_EVERY = 3; // o +1 Projétil só aparece nas cartas uma vez a cada 3 níveis
+  const HP_MUL = 1.5; // vida de todos os inimigos e chefes, em todos os modos (1 = a original)
+  /** Vida n já multiplicada por HP_MUL. O que sobra é à sorte: 1 dá 1 ou 2, metade das vezes cada (em média, 1,5). */
+  const scaleHp = (n) => Math.floor(n * HP_MUL) + (Math.random() < (n * HP_MUL) % 1 ? 1 : 0);
   const DEG = Math.PI / 180;
   const ARC_PER_EXTRA = 10 * DEG; // cada projétil extra abre o leque 10° (tiros a 10° uns dos outros)
   const LASER_FAN = 20 * DEG; // os raios do laser ficam mais afastados do que os tiros
@@ -191,8 +194,9 @@ window.GRUTA_CORE = (() => {
     points(n) { return this.ante ? Math.round(n * ANTE_POINTS) : n; }
 
     // ---- vida dos monstros
-    // Até ao nível 5 tudo tem 1 de vida. Depois há um patamar novo a cada 4 níveis (2 de vida a partir
+    // Até ao nível 5 a base é 1 de vida. Depois há um patamar novo a cada 4 níveis (2 de vida a partir
     // do 6, 3 do 10, 4 do 14...), sempre ao calhas: a chance cresce 5% por nível, até 75%.
+    // A base passa por scaleHp (+50% em média), por isso já no nível 1 metade dos monstros aguenta 2 tiros.
     rollHp() {
       const L = this.level;
       let hp = 1;
@@ -203,7 +207,7 @@ window.GRUTA_CORE = (() => {
         else break;
       }
       const extra = this.mon.hp; // reroll: chance de +1 vida (acima de 100% é +1 certo e o resto é chance)
-      return hp + Math.floor(extra) + (Math.random() < extra % 1 ? 1 : 0);
+      return scaleHp(hp) + Math.floor(extra) + (Math.random() < extra % 1 ? 1 : 0);
     }
 
     // ---- armas
@@ -274,7 +278,7 @@ window.GRUTA_CORE = (() => {
     }
   }
 
-  return { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick, shuffle };
+  return { HP_MUL, scaleHp, Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick, shuffle };
 })();
 
 /** Modos de jogo em ficheiros próprios: cada um regista aqui uma função que recebe as ferramentas de game.js. */

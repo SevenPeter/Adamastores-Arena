@@ -2,7 +2,7 @@
 //
 // Anda-se só para a esquerda e para a direita e dispara-se para cima ou para os lados.
 // Do teto descem criaturas voadoras que largam raios (a Medusa Elétrica dispara na diagonal);
-// das grutas laterais saem rastejantes que correm até nós. Um tiro mata qualquer monstro.
+// das grutas laterais saem rastejantes que correm até nós. Cada tiro tira 1 de vida.
 // Teclado, comando Xbox e ecrã tátil.
 //
 // A partida (vidas, pontos, nível, modificadores) vive em run.js e é igual em todos os modos de jogo.
@@ -14,10 +14,10 @@
 (() => {
   'use strict';
 
-  const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
+  const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick, scaleHp } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.36'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.37'; // 0.<número do PR que trouxe esta versão>
   const PAINT = window.GRUTA_LIVING; // o cenário da Gruta HD (living.js)...
   const CAST = window.GRUTA_ACTORS; // ...e as figuras (actors.js)
   const W = 1280;
@@ -152,6 +152,9 @@
     dash: [260, 1300, 0.14, 'sawtooth', 0.06],
     jump: [260, 640, 0.14, 'square', 0.05],
     portal: [300, 1400, 0.22, 'sine', 0.07],
+    horn: [440, 415, 0.5, 'sawtooth', 0.09],
+    rev: [55, 210, 0.5, 'sawtooth', 0.13],
+    skid: [3200, 1500, 0.5, 'noise', 0.35],
     screech: [1300, 2600, 0.5, 'sawtooth', 0.07],
     screech2: [2400, 900, 0.45, 'square', 0.05],
     egg: [600, 250, 0.12, 'triangle', 0.06],
@@ -700,6 +703,7 @@
       camZ: 1,
       hints: [],
       waves: [],
+      cars: [],
       gophers: [],
       gopherT: 0,
       shots: [],
@@ -895,7 +899,7 @@
     G.flyers.push({ kind: 'banana', pattern: pick(['weave', 'drift', 'swoop']), x, y: -50, baseX: x, vx: 2 * (Math.random() < 0.5 ? -1 : 1), speed: 1.2, t: 0, ph: 0, phase: 'hover', aimT: 0, shootT: 90, r: FLYER_R.banana, ...hpFields() });
   }
   /** Ainda tem a banana dentro: os tiros fazem faísca e não a magoam. */
-  const shielded = (e) => e.phase === 'hover' || e.phase === 'lock';
+  const shielded = (e) => e.phase === 'hover' || e.phase === 'lock' || e.phase === 'board'; // board: Ptero-Cria a caminho do Lamborghini
   function hoverBanana(f) {
     const m = monsterMul();
     f.t++;
@@ -1178,9 +1182,9 @@
   // a Ptero Rainha (5, 25, 45...) e o Mestre das Luzes (15, 35, 55...).
   const BOSS_EVERY = 5;
   const REX_EVERY = 10;
-  const BOSS_HP = 1000; // Rex Laser (×2 no nível 20, ...)
-  const PTERO_HP = 500; // Ptero Rainha (×2 no nível 25, ...)
-  const LIGHTS_HP = 800; // Mestre das Luzes (×2 no nível 35, ...)
+  const BOSS_HP = 1500; // Rex Laser (×2 no nível 20, ...)
+  const PTERO_HP = 750; // Ptero Rainha (×2 no nível 25, ...)
+  const LIGHTS_HP = 1200; // Mestre das Luzes (×2 no nível 35, ...)
   const bossType = (L) => (L % REX_EVERY === 0 ? 'rex' : L % 20 === 15 ? 'lights' : 'ptero');
   const BOSS_NAMES = { ptero: 'PTERO RAINHA', rex: 'REX LASER', lights: 'MESTRE DAS LUZES' };
   const REX_PAL = { o: '#052e16', g: '#22c55e', b: '#bbf7d0', s: '#a3e635', w: '#f8fafc', k: '#0b0f0a', e: '#ef4444', c: '#e2e8f0', m: '#94a3b8', d: '#475569', l: '#f43f5e' };
@@ -1344,7 +1348,7 @@
     for (const r of G.runners) killRunner(r, true);
     for (const g of G.gophers) killGopher(g, true);
     for (const b of G.bolts) cancelBolt(b);
-    G.flyers = []; G.runners = []; G.gophers = []; G.bolts = []; G.waves = [];
+    G.flyers = []; G.runners = []; G.gophers = []; G.bolts = []; G.waves = []; G.cars = [];
     const mul = bossMul(type, G.level);
     if (type === 'ptero') {
       const hp = PTERO_HP * mul;
@@ -1471,9 +1475,10 @@
 
   // ==================================================================== chefe: Ptero Rainha (fim do nível 5, 15, 25...)
   // Pterodáctilo gigante que marcha em fila pelo céu, como uma frota de naves: vai de um lado ao
-  // outro, desce um degrau em cada parede e acelera à medida que perde vida. 500 de vida (×2 no 15).
+  // outro, desce um degrau em cada parede e acelera à medida que perde vida.
   // Larga ovos-bomba a direito para baixo (3 em leque quando está furiosa, abaixo de 33%) e põe
-  // esquadrões de Ptero-Crias (1 de vida) que também marcham em bloco e disparam para baixo.
+  // esquadrões de Ptero-Crias que também marcham em bloco e disparam para baixo. As crias nunca param de
+  // descer: o esquadrão que chega ao fundo mete-se num Lamborghini e atropela-nos (updateCars).
   // Quando chega ao degrau mais baixo grita e volta a subir para o topo.
   const PTERO_TOP = 150;
   const PTERO_STEP = 40;
@@ -1573,15 +1578,17 @@
 
   function pteroWave(b, rows) {
     const cols = 6;
-    const fleet = { cx: b.x, y: clamp(b.y + 70, 200, FLYER_FLOOR - 60), dir: -b.dir, n: 0 };
+    const y = clamp(b.y + 70, 200, FLYER_FLOOR - 60);
+    const fleet = { cx: b.x, y, ty: y, dir: -b.dir, n: 0 }; // ty = altura do degrau para onde desce
     b.fleets.push(fleet);
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
         fleet.n++;
+        const hp = scaleHp(1);
         G.flyers.push({
           kind: 'mini', pattern: 'march', fleet, sx: (i - (cols - 1) / 2) * 62, sy: j * 44,
           x: b.x + rnd(-20, 20), y: b.y + 20, phase: 'enter', t: 0, ph: 0,
-          shootT: rnd(160, 520), r: 20, hp: 1, maxHp: 1, hitT: 0, speed: 1,
+          shootT: rnd(160, 520), r: 20, hp, maxHp: hp, hitT: 0, speed: 1,
         });
       }
     }
@@ -1590,26 +1597,110 @@
     sfx('screech2');
   }
 
-  /** Esquadrões: cada um anda em bloco, vira e desce um degrau quando bate numa parede. */
+  /** Esquadrões: cada um anda em bloco, vira e desce um degrau quando bate numa parede. Quanto mais baixo, mais depressa. */
   function updateFleets(b, m) {
     for (const fl of b.fleets) {
       const ms = G.flyers.filter((f) => !f.dead && f.fleet === fl);
       fl.n = ms.length;
       if (!ms.length) continue;
-      fl.cx += fl.dir * (1 + 0.9 * (1 - b.hp / b.max)) * m;
+      fl.y = Math.min(fl.ty, fl.y + 2);
+      if (fl.y + Math.max(...ms.map((f) => f.sy)) >= FLEET_BOTTOM) { callCar(fl, ms); continue; }
+      fl.cx += fl.dir * (1.2 + 0.9 * (1 - b.hp / b.max) + 1.2 * clamp((fl.y - 200) / 300, 0, 1)) * m;
       let lo = Infinity;
       let hi = -Infinity;
       for (const f of ms) { lo = Math.min(lo, fl.cx + f.sx); hi = Math.max(hi, fl.cx + f.sx); }
       if ((lo < 70 && fl.dir < 0) || (hi > W - 70 && fl.dir > 0)) {
         fl.dir = -fl.dir;
-        const bottom = Math.max(...ms.map((f) => f.sy));
-        fl.y = Math.min(fl.y + 22, FLYER_FLOOR - bottom);
+        fl.ty += FLEET_STEP;
       }
     }
-    b.fleets = b.fleets.filter((fl) => fl.n > 0);
+    b.fleets = b.fleets.filter((fl) => fl.n > 0 && !fl.gone);
+  }
+
+  // ---- o Lamborghini das crias
+  // Um esquadrão que chega ao fundo fica invencível, salta todo para dentro de um Lamborghini e atravessa a gruta
+  // de um lado ao outro. Antes de haver salto ou dash não há como fugir: é preciso matar as crias antes.
+  const FLEET_STEP = 40; // quanto desce em cada parede
+  const FLEET_BOTTOM = 490; // altura da fila de baixo a que o esquadrão chama o carro
+  const CAR_HALF = 100; // meio comprimento
+  const CAR_H = 56; // altura do carro: um salto por cima disto escapa
+  const CAR_LIVES = 2; // vidas que tira
+  const CAR_JUMP = 50; // passos a brilhar antes de a primeira cria saltar
+  const CAR_REV = 55; // passos a acelerar parado antes de arrancar
+
+  function callCar(fl, crew) {
+    const dir = G.player.x < W / 2 ? -1 : 1; // estaciona no lado mais longe do jogador
+    crew.forEach((f, i) => Object.assign(f, { phase: 'board', t: 0, wait: CAR_JUMP + i * 5, hitT: 0 }));
+    fl.gone = true;
+    G.cars.push({ x: dir > 0 ? -140 : W + 140, park: dir > 0 ? 124 : W - 124, dir, state: 'park', t: 0, v: 0, crew, spin: 0 });
+    popText(clamp(fl.cx, 200, W - 200), FLEET_BOTTOM - 60, 'INVENCÍVEIS!', '#fde047');
+    sfx('screech2'); sfx('skid');
+  }
+  /** Cria invencível: brilha e treme no sítio, depois salta em arco para dentro do carro. */
+  function boardMini(f, c) {
+    f.t++;
+    if (f.t < f.wait) {
+      if (f.t % 8 === 0) burst(f.x, f.y, ['#fde047', '#ffffff'], 3, 2);
+      f.x += (f.t >> 1) & 1 ? 2 : -2;
+      f.x0 = f.x; f.y0 = f.y;
+      return;
+    }
+    const k = Math.min(1, (f.t - f.wait) / 28);
+    f.x = f.x0 + (c.x - f.x0) * k;
+    f.y = f.y0 + (GROUND - 44 - f.y0) * k - Math.sin(k * Math.PI) * 90;
+    if (k < 1) return;
+    f.dead = true; // já está lá dentro
+    burst(c.x, GROUND - 50, ['#fde047', '#a78bfa', '#ffffff'], 8, 3);
+    sfx('door');
+  }
+  function wreckCar(c) {
+    c.dead = true;
+    for (const f of c.crew) if (!f.dead) killFlyer(f, true);
+    burst(c.x, GROUND - 30, ['#facc15', '#f97316', '#ffffff', '#334155'], 50, 9);
+    flashAt(c.x, GROUND - 30, '#f97316', 300, 14);
+    sfx('popBig');
+  }
+  function updateCars() {
+    const p = G.player;
+    for (const c of G.cars) {
+      if (!G.boss || G.boss.state === 'dying') { wreckCar(c); continue; } // sem a Rainha acaba-se a boleia
+      c.t++;
+      if (c.state === 'park') {
+        c.v = (c.park - c.x) * 0.09;
+        c.x += c.v;
+        for (const f of c.crew) if (!f.dead) boardMini(f, c);
+        if (c.crew.every((f) => f.dead)) { c.state = 'rev'; c.t = 0; sfx('horn'); }
+      } else if (c.state === 'rev') {
+        c.v = 12; // as rodas patinam
+        if (c.t % 18 === 1) { sfx('rev'); rumble(0.3, 120); }
+        if (c.t % 3 === 0) G.parts.push({ x: c.x - c.dir * 80, y: GROUND - 6, vx: -c.dir * rnd(2, 5), vy: rnd(-2.5, -0.5), life: 26, color: pick(['#cbd5e1', '#94a3b8', '#64748b']), size: 2, g: -0.02 });
+        // espera se o jogador acabou de perder uma vida e ainda está a piscar
+        if (c.t >= CAR_REV && !p.dead && (p.inv <= 0 || p.star > 0)) { c.state = 'go'; c.v = 6; sfx('skid'); sfx('rev'); }
+      } else {
+        c.v = Math.min(24, c.v + 0.9);
+        c.x += c.dir * c.v;
+        G.shake = Math.max(G.shake, 4);
+        G.parts.push({ x: c.x - c.dir * 96, y: GROUND - 14, vx: -c.dir * rnd(1, 3), vy: rnd(-1, 0.5), life: 16, color: pick(['#f97316', '#fde047', '#ef4444']), size: 1, g: 0 });
+        if (!p.dead && p.inv <= 0 && p.h < CAR_H - 8 && Math.abs(p.x - c.x) < CAR_HALF) {
+          killPlayer(CAR_LIVES);
+          if (p.dead) popText(p.x, GROUND - 130, `ATROPELADO! -${CAR_LIVES + G.mon.dmg} VIDAS`, '#ef4444');
+        }
+        if (c.x < -160 || c.x > W + 160) c.dead = true;
+      }
+      c.spin += Math.abs(c.v) * 0.05;
+    }
+    G.cars = G.cars.filter((c) => !c.dead);
+  }
+  /** O carro para os tiros (faz faísca). */
+  const hitsCar = (x, y, pad) => G.cars.some((c) => Math.abs(x - c.x) <= CAR_HALF + pad && y >= GROUND - CAR_H - pad);
+  function drawCar(c) {
+    const jig = c.state === 'rev' ? ((G.tick >> 1) & 1) * PX : 0;
+    drawCast(CAST.mob('lambo', Math.floor(c.spin) & 3), c.x, GROUND - jig, c.dir);
+    if (c.state === 'rev' && (G.tick >> 3) & 1) text('!', c.x, GROUND - 130, 6, '#ef4444', 'center');
   }
 
   function updateMini(f) {
+    if (f.phase === 'board') return; // o carro trata dela (boardMini)
     if (f.hitT > 0) f.hitT--;
     f.t++;
     const tx = f.fleet.cx + f.sx;
@@ -1622,7 +1713,7 @@
     }
     f.x = tx;
     f.y = ty + Math.sin((f.t + f.sx) * 0.12) * 2;
-    if (--f.shootT <= 0 && !G.player.dead) {
+    if (--f.shootT <= 0 && !G.player.dead && f.y <= FLYER_FLOOR) { // mais abaixo já não dava tempo para fugir
       f.shootT = rnd(360, 720);
       G.bolts.push({ x: f.x, y: f.y + 12, vx: 0, vy: diff().boltSpeed * 0.9, t: 0, color: '#c4b5fd' });
       sfx('zap');
@@ -2276,7 +2367,8 @@
     flashAt(m.x, m.y, color, flash * 0.8, 8);
   }
 
-  function killPlayer() {
+  /** cost = vidas que o golpe tira (o Lamborghini tira 2). */
+  function killPlayer(cost = 1) {
     const p = G.player;
     if (p.dead || p.inv > 0) return;
     const { x, y, floor } = mode.body();
@@ -2291,6 +2383,7 @@
       return;
     }
     p.dead = true;
+    G.deathCost = cost;
     G.deathT = 110;
     G.shake = 22;
     G.flash = 10;
@@ -2306,7 +2399,7 @@
   }
 
   function respawn() {
-    G.lives -= 1 + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
+    G.lives -= (G.deathCost || 1) + G.mon.dmg; // reroll "dano": cada golpe tira mais vidas
     if (G.lives <= 0 && G.story) { G.story.retry(); return; } // na história repete-se só o nível
     if (G.lives <= 0) {
       G.scene = 'over';
@@ -2522,6 +2615,10 @@
       // mísseis e bumerangues são mais lentos: valem 2 no chefe
       if (hurtBoss(sh.type === 'missile' || sh.type === 'boom' ? 2 : 1, sh.x, sh.y) && (hop(sh) || spendShot(sh))) return;
     }
+    if (G.cars.length && hitsCar(sh.x, sh.y, pad)) {
+      if (G.tick % 3 === 0) { burst(sh.x, sh.y, ['#fde047', '#ffffff'], 4, 3); sfx('clink'); }
+      if (sh.type !== 'boom') { sh.dead = true; return; }
+    }
     const test = (e) => !e.dead && !(sh.hit && sh.hit.has(e));
     for (const f of G.flyers) {
       if (!test(f) || !hitsFlyer(sh.x, sh.y, f, pad)) continue;
@@ -2689,6 +2786,7 @@
     G.gophers = [];
     G.bolts = [];
     G.waves = [];
+    G.cars = [];
   }
 
   /** Abre a escolha: 3 cartas ao calhas (grandes ao chegar ao nível 5, 10, ...). */
@@ -2918,6 +3016,7 @@
     G.gophers.forEach(updateGopher);
     updateWaves();
     updateBoss();
+    updateCars();
     updateTurret();
     updateFountain();
     updateOrbs();
@@ -4279,6 +4378,8 @@
     if (hasBig('orbit') && !G.player.dead) for (let i = 0; i < 3; i++) { const o = orbPos(i); glow(o.x, o.y, '#2dd4bf', 64, 0.55); }
     if (G.player.star > 0 && !G.player.dead) glow(G.player.x, GROUND - 50 - G.player.h, '#fde047', 170, 0.3 + 0.15 * Math.sin(G.tick * 0.4));
     if (G.shield && !G.player.dead) glow(G.player.x, GROUND - 50 - G.player.h, '#93c5fd', 140, 0.18);
+    for (const c of G.cars) glow(c.x + c.dir * 96, GROUND - 24, '#fef9c3', c.state === 'park' ? 120 : 260, 0.6);
+    for (const f of G.flyers) if (f.phase === 'board') glow(f.x, f.y, '#fde047', 110, 0.5 + 0.3 * Math.sin(f.t * 0.6));
     for (const w of G.waves) glow(w.x, GROUND - 14, '#f59e0b', 110, 0.45);
     for (const fl of G.flyers) { // a Medusa brilha enquanto carrega
       if (fl.kind === 'medusa' && fl.shootT < 24) glow(fl.x, fl.y, '#34d399', 120, 0.25 + 0.2 * Math.sin(G.tick * 0.6));
@@ -4357,6 +4458,7 @@
     G.portals.forEach(drawPortal);
     if (G.boss) drawBoss(G.boss);
     for (const f of G.flyers) { drawFlyer(f); if (!shielded(f)) drawPips(f.x, f.y - f.r - 6, f); }
+    G.cars.forEach(drawCar);
     G.bolts.forEach(drawBolt);
     G.shots.forEach(drawShot);
     G.beams.forEach(drawBeam);
@@ -4691,7 +4793,7 @@
 
   // ==================================================================== ciclo (60 passos lógicos/s)
   const kit = {
-    G, W, H, PX, HEROES, WEAPONS, BOOM_SPEED, RICO_RANGE, ricochet, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
+    G, W, H, PX, HEROES, WEAPONS, scaleHp, BOOM_SPEED, RICO_RANGE, ricochet, MONSTERS, FLYER_COLS, FLYER_R, BEAM_HALF, ctx,
     clamp, rnd, pick, shuffle: window.GRUTA_CORE.shuffle, snap, held, pressed, isTouch: () => touchOn, isPad: () => usingPad,
     sfx, rumble, burst, flashAt, popText, addScore, gainLife, countKill, killPlayer, respawn, startClear, openPick, tickRun, tickScreen, weaponFx,
     dot, glow, text, drawPips, drawFlyer, drawGopher, drawHero, drawShield, drawBolt, drawShot, drawBeam, drawRing, drawFlashCore,

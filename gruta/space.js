@@ -7,7 +7,7 @@
 window.GRUTA_MODES.space = (kit) => {
   'use strict';
 
-  const { G, W, H, PX, HEROES, ctx, rnd, pick, held, sfx, burst, flashAt, glow, rumble } = kit;
+  const { G, W, H, PX, HEROES, ctx, rnd, pick, held, sfx, burst, flashAt, glow, rumble, scaleHp } = kit;
 
   const TOP = 48;
   const ACCEL = 0.3;
@@ -21,7 +21,7 @@ window.GRUTA_MODES.space = (kit) => {
   const LEVELS = [
     { rocks: 6, tough: 1, speed: 1.1, ships: 0, core: 0 },
     { rocks: 7, tough: 2, speed: 1.4, ships: 2, core: 0 },
-    { rocks: 3, tough: 2, speed: 1.5, ships: 3, core: 160 },
+    { rocks: 3, tough: 2, speed: 1.5, ships: 3, core: 240 },
   ];
 
   let S = {};
@@ -34,7 +34,7 @@ window.GRUTA_MODES.space = (kit) => {
   function addRock(size, x, y) {
     const a = rnd(0, Math.PI * 2);
     const v = def().speed * rnd(0.7, 1.3) * (1 + (3 - size) * 0.35);
-    const hp = size === 1 ? 1 : G.run.rollHp() + (size - 1) * def().tough;
+    const hp = size === 1 ? scaleHp(1) : G.run.rollHp() + scaleHp((size - 1) * def().tough);
     S.rocks.push({ kind: 'rock', size, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rad: SIZES[size].rad, hp, maxHp: hp, hitT: 0, rot: rnd(0, 16), vr: rnd(-0.08, 0.08), shape: (Math.random() * 3) | 0, color: '#a78bfa' });
   }
   function setup(i) {

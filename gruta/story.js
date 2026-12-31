@@ -41,9 +41,9 @@ window.GRUTA_MODES.story = (kit) => {
    * adivinhar onde a bola vai cair; react = x a partir do qual começa a reagir.
    */
   const FOES = [
-    { hp: 3, h: 120, speed: 4, miss: 100, react: 540, ball: [8.5, 13] },
-    { hp: 4, h: 124, speed: 4.4, miss: 105, react: 530, ball: [9, 14] },
-    { hp: 5, h: 128, speed: 4.8, miss: 110, react: 520, ball: [9.5, 15] },
+    { hp: 4, h: 120, speed: 4, miss: 100, react: 540, ball: [8.5, 13] },
+    { hp: 6, h: 124, speed: 4.4, miss: 105, react: 530, ball: [9, 14] },
+    { hp: 8, h: 128, speed: 4.8, miss: 110, react: 520, ball: [9.5, 15] },
   ];
   const INTRO = 'DESTROY THE ENEMY';
   const AFTER = [ // o que se lê depois de cada nível limpo

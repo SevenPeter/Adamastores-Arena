@@ -8,7 +8,7 @@
 window.GRUTA_MODES.swarm = (kit) => {
   'use strict';
 
-  const { G, W, HEROES, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble } = kit;
+  const { G, W, HEROES, PX, ctx, clamp, rnd, pick, held, sfx, burst, flashAt, glow, rumble, scaleHp } = kit;
 
   const GROUND = 676;
   const GX = 58; // distância entre dois de nós
@@ -20,7 +20,7 @@ window.GRUTA_MODES.swarm = (kit) => {
   const LEVELS = [
     { cols: 6, rows: 2, kills: 24, out: 5, hp: 3, every: 150, boss: 0 },
     { cols: 7, rows: 3, kills: 36, out: 6, hp: 6, every: 135, boss: 0 },
-    { cols: 9, rows: 3, kills: 0, out: 4, hp: 7, every: 140, boss: 600 },
+    { cols: 9, rows: 3, kills: 0, out: 4, hp: 7, every: 140, boss: 900 },
   ];
 
   let S = {};
@@ -32,7 +32,7 @@ window.GRUTA_MODES.swarm = (kit) => {
   function setup(i) {
     S = { i, foes: [], bolts: [], shields: [], boss: null, killed: 0, foeT: 0, us: [], me: { x: W / 2, y: 190, a: Math.PI / 2, aimT: 0 }, turn: 0 };
     for (const c of [220, 500, 780, 1060]) {
-      for (let x = 0; x < 5; x++) for (let y = 0; y < 2; y++) S.shields.push({ kind: 'shield', x: c - 48 + x * 24, y: 560 + y * 24, hw: 12, hh: 12, rad: 14, hp: 8, max: 8, hitT: 0, color: '#4ade80' });
+      for (let x = 0; x < 5; x++) for (let y = 0; y < 2; y++) S.shields.push({ kind: 'shield', x: c - 48 + x * 24, y: 560 + y * 24, hw: 12, hh: 12, rad: 14, hp: 12, max: 12, hitT: 0, color: '#4ade80' });
     }
     if (LEVELS[i].boss) S.boss = { kind: 'boss', x: W / 2, y: GROUND - 34, dir: 1, rad: 56, hp: LEVELS[i].boss, max: LEVELS[i].boss, hitT: 0, t: 0, color: '#ff3b5c' };
     for (let n = 0; n < LEVELS[i].out; n++) addFoe();
@@ -45,7 +45,7 @@ window.GRUTA_MODES.swarm = (kit) => {
     S.bolts = [];
   }
   function addFoe() {
-    const hp = def().hp;
+    const hp = scaleHp(def().hp);
     const dir = pick([-1, 1]);
     S.foes.push({ kind: pick(['big', 'small', 'medusa']), x: dir > 0 ? -30 : W + 30, y: GROUND - 24, to: rnd(80, W - 80), wait: 0, rad: 24, hp, maxHp: hp, hitT: 0, shootT: rnd(0.4, 1.2) * def().every, color: '#a78bfa' });
   }
