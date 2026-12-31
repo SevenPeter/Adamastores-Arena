@@ -7,6 +7,7 @@ Página própria, sem ligação ao menu da Adamastores Arena. HTML5 + JavaScript
 
 A versão (0.N, onde N é o número do PR) aparece no canto do menu inicial e na pausa.
 O menu inicial tem só botões, com a Gruta HD e a música dela por trás. Os controlos de cada modo aparecem na pausa.
+O botão **ROMARIA** abre outro jogo, com página própria: ver [`romaria/`](../romaria/README.md).
 
 Também abre com duplo clique no `index.html` ou com o Live Server (`/gruta/`).
 

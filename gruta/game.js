@@ -17,7 +17,7 @@
   const { Run, HEROES, WEAPONS, MODS, BIGS, EXTRA_LIFE, BIG_EVERY, BOOM_SPEED, RICO_RANGE, ricochet, DEG, rnd, pick } = window.GRUTA_CORE;
 
   // ==================================================================== constantes
-  const VERSION = '0.35'; // 0.<número do PR que trouxe esta versão>
+  const VERSION = '0.36'; // 0.<número do PR que trouxe esta versão>
   const PAINT = window.GRUTA_LIVING; // o cenário da Gruta HD (living.js)...
   const CAST = window.GRUTA_ACTORS; // ...e as figuras (actors.js)
   const W = 1280;
@@ -276,7 +276,7 @@
   const DEV_TAPS = '012343210';
   let devTaps = []; // últimos heróis tocados: { i, was = o herói que estava escolhido antes }
   function openDev(hero) {
-    G.dev = { row: 0, mode: G.modeSel, level: 1, ante: 0, boss: 0 };
+    G.dev = { row: 0, mode: Math.min(G.modeSel, DEV_MODES.length - 1), level: 1, ante: 0, boss: 0 };
     if (hero !== null) G.devHero = hero;
     devBuf = '';
     devTaps = [];
@@ -2990,10 +2990,12 @@
   const MODE_BTNS = [
     { id: 'living', label: 'GRUTA HD', x: 196, y: 532, w: 432, h: 68 },
     { id: 'cave', label: 'JOGAR', x: 652, y: 532, w: 432, h: 68 },
-    { id: 'story', label: 'STORY MODE', x: 196, y: 620, w: 280, h: 68 },
-    { id: 'crossing', label: 'CROSSING MODE', x: 500, y: 620, w: 280, h: 68 },
-    { id: 'flush', label: 'AUTOCLISMO', x: 804, y: 620, w: 280, h: 68 },
+    { id: 'story', label: 'STORY MODE', x: 196, y: 620, w: 200, h: 68 },
+    { id: 'crossing', label: 'CROSSING MODE', x: 412, y: 620, w: 240, h: 68 },
+    { id: 'flush', label: 'AUTOCLISMO', x: 668, y: 620, w: 200, h: 68 },
+    { id: 'romaria', label: 'ROMARIA', x: 884, y: 620, w: 200, h: 68, page: '../romaria/index.html' }, // jogo à parte, noutra página
   ];
+  const DEV_MODES = MODE_BTNS.filter((b) => !b.page); // os que o modo dev sabe começar
   const locked = (id) => id === 'flush' && store.get('flush', '') !== '1';
   const BTN_RESUME = { x: 460, y: 340, w: 360, h: 56 };
   const BTN_QUIT = { x: 460, y: 412, w: 360, h: 56 };
@@ -3007,7 +3009,7 @@
   const DEV_BOSS_LEVELS = [null, [5, 25], [10, 20, 30], [15, 35]]; // níveis onde cada chefe aparece
   const DEV_ROWS = ['mode', 'level', 'ante', 'boss', 'play'];
   /** Limites do nível conforme a parada (a parada só existe a partir do 5) e o chefe (nível 10 ou 20). */
-  const devMode = (d) => MODES[MODE_BTNS[d.mode].id];
+  const devMode = (d) => MODES[DEV_MODES[d.mode].id];
   function devFix(d) {
     if (devMode(d).levels) d.ante = 0;
     const lo = d.ante ? 5 : 1;
@@ -3017,7 +3019,7 @@
   }
   function devStep(d, dir) {
     const r = DEV_ROWS[d.row];
-    if (r === 'mode') { d.mode = (d.mode + MODE_BTNS.length + dir) % MODE_BTNS.length; d.boss = 0; }
+    if (r === 'mode') { d.mode = (d.mode + DEV_MODES.length + dir) % DEV_MODES.length; d.boss = 0; }
     if (r === 'level') {
       const ls = DEV_BOSS_LEVELS[d.boss];
       if (ls) d.level = ls[(ls.indexOf(d.level) + ls.length + dir) % ls.length];
@@ -3061,7 +3063,7 @@
     store.set('hero', G.hero);
     ensureAudio();
     sfx('level');
-    newGame(MODE_BTNS[d.mode].id);
+    newGame(DEV_MODES[d.mode].id);
     G.devRun = true;
     if (mode.levels) { mode.startAt(d.level); return; } // história: trata ela das escolhas pelo caminho
     const cave = !!mode.cave;
@@ -3089,7 +3091,7 @@
       MODE_BTNS.forEach((b, i) => { if (hit(c, b)) { G.modeSel = i; start = true; } });
     }
     if (start && locked(MODE_BTNS[G.modeSel].id)) { sfx('error'); return; }
-    if (start) { store.set('hero', G.hero); store.set('mode', MODE_BTNS[G.modeSel].id); ensureAudio(); sfx('level'); newGame(MODE_BTNS[G.modeSel].id); }
+    if (start) { store.set('hero', G.hero); store.set('mode', MODE_BTNS[G.modeSel].id); ensureAudio(); sfx('level'); if (MODE_BTNS[G.modeSel].page) { location.href = MODE_BTNS[G.modeSel].page; return; } newGame(MODE_BTNS[G.modeSel].id); }
   }
 
   function updateOver() {
@@ -4622,7 +4624,7 @@
     const story = devMode(d).levels ? devMode(d) : null;
     text(story && story.id === 'flush' ? 'O 1 COMEÇA PELA CENA DO ROUBO · OS OUTROS VÃO DIRETOS AO ANDAR' : story ? 'COMEÇA LOGO A SEGUIR AO NÍVEL ANTERIOR (COR, ARMA E MODIFICADORES AO CALHAS)' : 'OS MODIFICADORES SÃO ESCOLHIDOS AO CALHAS (UM POR NÍVEL ANTERIOR)', W / 2, 176, 2, '#94a3b8', 'center');
     const vals = {
-      mode: ['MODO', MODES[MODE_BTNS[d.mode].id].name.toUpperCase()],
+      mode: ['MODO', MODES[DEV_MODES[d.mode].id].name.toUpperCase()],
       level: story ? [story.id === 'flush' ? 'ANDAR' : 'NÍVEL DA HISTÓRIA', story.levelName(d.level)] : ['NÍVEL INICIAL', String(d.level)],
       ante: ['PARADA AUMENTADA', story ? '-' : d.ante ? 'SIM' : 'NÃO'],
       boss: ['CHEFE', story ? '-' : !devMode(d).cave ? 'SÓ NA GRUTA' : DEV_BOSSES[d.boss]],
